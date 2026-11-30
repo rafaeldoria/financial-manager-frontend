@@ -1,0 +1,34 @@
+# Financial Manager Frontend
+
+The React SPA provides the browser interface. The starter calls the API health endpoint and displays the API and MySQL connection status.
+
+## Stack and layout
+
+The frontend uses React 19, JavaScript with JSX, Vite, npm, and Oxlint. The locked toolchain requires Node.js `^20.19.0 || >=22.12.0`.
+
+- `src/main.jsx` mounts the app, and `src/App.jsx` implements the health screen.
+- `src/` holds application styles and imported assets. `public/` holds static assets.
+- [`vite.config.js`](vite.config.js) configures the development server and API proxy.
+
+## Environment
+
+Both variables are optional with the default local setup.
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_BASE_URL` | Browser-facing API base path or URL. Defaults to `/api`, as shown in [`.env.example`](.env.example). Vite exposes this value to browser code. |
+| `API_PROXY_TARGET` | Set in the Vite process environment to override the development proxy target. Defaults to `http://127.0.0.1:8000`. The project Compose configuration supplies `http://backend:8000`. |
+
+## Commands
+
+Run these commands from the frontend directory.
+
+| Command | Purpose |
+| --- | --- |
+| `npm ci` | Install dependencies from the lockfile. |
+| `npm run dev` | Start the Vite development server on port `5173`. |
+| `npm run build` | Generate the production build. |
+| `npm run preview` | Serve the built frontend locally after a build. |
+| `npm run lint` | Run Oxlint. |
+
+There is no automated test script. Use the health screen to check loading, success, and request failure in the browser.
