@@ -31,4 +31,6 @@ Run these commands from the frontend directory.
 | `npm run preview` | Serve the built frontend locally after a build. |
 | `npm run lint` | Run Oxlint. |
 
+Oxlint is pinned to `1.94.0` for compatibility with the local x86-64 CPU, which lacks BMI2. The Linux x64 build of `1.95.0` fails with `Illegal instruction` on this CPU, and `1.96.0` also fails at startup. Verify lint on the affected CPU before updating Oxlint.
+
 There is no automated test script. Use the health screen to check loading, success, and request failure in the browser.
