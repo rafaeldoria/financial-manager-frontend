@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import RegistrationPage from './identity/RegistrationPage.jsx';
 
 const root = createRoot(document.getElementById('root'));
 
@@ -16,6 +17,8 @@ if (import.meta.env.DEV && window.location.pathname === '/foundation') {
   import('./foundation/FoundationPreview.jsx').then(({ default: FoundationPreview }) => {
     render(FoundationPreview);
   });
+} else if (window.location.pathname === '/register') {
+  render(RegistrationPage);
 } else {
   render(App);
 }
