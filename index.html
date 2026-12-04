@@ -2,9 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="data:," />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Apply a saved choice before loading styles or rendering React.
+      try {
+        const theme = localStorage.getItem('financial-manager-theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {
+        // CSS follows the system preference when storage is unavailable.
+      }
+    </script>
+    <link rel="stylesheet" href="/src/index.css" />
+    <title>Financial Manager</title>
   </head>
   <body>
     <div id="root"></div>
