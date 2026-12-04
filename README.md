@@ -4,9 +4,10 @@ The React SPA provides the browser interface. The starter calls the API health e
 
 ## Stack and layout
 
-The frontend uses React 19, JavaScript with JSX, Vite, npm, and Oxlint. The locked toolchain requires Node.js `^20.19.0 || >=22.12.0`.
+The frontend uses React 19, JavaScript with JSX, Vite, Tailwind CSS, npm, and Oxlint. The locked toolchain requires Node.js `^20.19.0 || >=22.12.0`.
 
 - `src/main.jsx` mounts the app, and `src/App.jsx` implements the health screen.
+- `src/index.css` defines the shared Tailwind theme. `src/layouts/` and `src/components/` hold reusable layouts and form controls.
 - `src/` holds application styles and imported assets. `public/` holds static assets.
 - [`vite.config.js`](vite.config.js) configures the development server and API proxy.
 
@@ -34,3 +35,9 @@ Run these commands from the frontend directory.
 Oxlint is pinned to `1.94.0` for compatibility with the local x86-64 CPU, which lacks BMI2. The Linux x64 build of `1.95.0` fails with `Illegal instruction` on this CPU, and `1.96.0` also fails at startup. Verify lint on the affected CPU before updating Oxlint.
 
 There is no automated test script. Use the health screen to check loading, success, and request failure in the browser.
+
+## Local foundation preview
+
+Run `npm ci` and `npm run dev`, then open <http://localhost:5173/foundation>. The overview shows the authenticated layout with example figures. Use the navigation to open the sign-in and registration layout examples. Use the **Example state** selector to inspect the field error, form error, pending, and success states.
+
+The preview is available on the Vite development server. It uses local examples and requires no running backend or account. The health screen remains available at <http://localhost:5173/>.

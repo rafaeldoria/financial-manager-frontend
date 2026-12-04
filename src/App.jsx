@@ -22,9 +22,9 @@ export default function App() {
   }, []);
 
   return (
-    <main>
-      <h1>App Local</h1>
-      <p role="status">{status}</p>
+    <main className="mx-auto max-w-md px-4 py-8">
+      <h1 className="text-page font-semibold">App Local</h1>
+      <p className="mt-2 text-muted" role="status">{status}</p>
     </main>
   );
 }
