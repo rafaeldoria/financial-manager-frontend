@@ -17,7 +17,7 @@ Both variables are optional with the default local setup.
 
 | Variable | Purpose |
 | --- | --- |
-| `VITE_API_BASE_URL` | Browser-facing API base path or URL. Defaults to `/api`, as shown in [`.env.example`](.env.example). Vite exposes this value to browser code. |
+| `VITE_API_BASE_URL` | Browser-facing API path or URL for the health screen. Defaults to `/api`, as shown in [`.env.example`](.env.example). Vite exposes this value to browser code. |
 | `API_PROXY_TARGET` | Set in the Vite process environment to override the development proxy target. Defaults to `http://127.0.0.1:8000`. The project Compose configuration supplies `http://backend:8000`. |
 
 ## Commands
@@ -41,3 +41,7 @@ There is no automated test script. Use the health screen to check loading, succe
 Run `npm ci` and `npm run dev`, then open <http://localhost:5173/foundation>. The overview shows the authenticated layout with example figures. Use the navigation to open the sign-in and registration layout examples. Use the **Example state** selector to inspect the field error, form error, pending, and success states.
 
 The preview is available on the Vite development server. It uses local examples and requires no running backend or account. The health screen remains available at <http://localhost:5173/>.
+
+## Registration
+
+With the Laravel backend running and its migrations applied, open <http://localhost:5173/register>. Vite proxies both `/sanctum/csrf-cookie` and `/api/register` to Laravel on the same browser origin.

@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState } from 'react';
+import Button from '../components/Button.jsx';
+import FormFeedback from '../components/FormFeedback.jsx';
+import TextField from '../components/TextField.jsx';
+import PublicLayout from '../layouts/PublicLayout.jsx';
+import { registerUser } from './registerUser.js';
+
+export default function RegistrationPage() {
+  const formRef = useRef(null);
+  const [pending, setPending] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [failure, setFailure] = useState('');
+  const [registered, setRegistered] = useState(false);
+
+  useEffect(() => {
+    if (!pending && (errors.email || errors.password)) {
+      formRef.current?.querySelector('[aria-invalid="true"]')?.focus();
+    }
+  }, [errors, pending]);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (pending || registered) return;
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setPending(true);
+    setFailure('');
+    setErrors({});
+
+    try {
+      const fieldErrors = await registerUser({
+        email: data.get('email'),
+        password: data.get('password'),
+      });
+
+      if (fieldErrors) {
+        setErrors(fieldErrors);
+        setFailure('Check the highlighted fields and try again.');
+      } else {
+        form.reset();
+        setRegistered(true);
+      }
+    } catch {
+      setFailure('We could not create your account. Try again.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <PublicLayout title="Create an account">
+      {!registered && (
+        <form ref={formRef} onSubmit={submit} aria-busy={pending}>
+          <fieldset disabled={pending} className="grid min-w-0 gap-4">
+            <TextField
+              label="Email address"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              error={errors.email?.[0]}
+            />
+            <TextField
+              label="Password"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              required
+              hint="Use at least 15 characters."
+              error={errors.password?.[0]}
+            />
+            <Button type="submit" pendingLabel={pending ? 'Creating account…' : undefined}>
+              Create account
+            </Button>
+          </fieldset>
+        </form>
+      )}
+      <FormFeedback
+        error={failure}
+        pending={pending ? 'Creating your account.' : undefined}
+        success={registered ? 'Your account has been created.' : undefined}
+      />
+    </PublicLayout>
+  );
+}
