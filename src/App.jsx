@@ -25,7 +25,10 @@ export default function App() {
     <main className="mx-auto max-w-md px-4 py-8">
       <h1 className="text-page font-semibold">App Local</h1>
       <p className="mt-2 text-muted" role="status">{status}</p>
-      <a className="mt-4 inline-block font-semibold text-accent underline" href="/register">Create an account</a>
+      <div className="mt-4 flex flex-wrap gap-4">
+        <a className="font-semibold text-accent underline" href="/login">Sign in</a>
+        <a className="font-semibold text-accent underline" href="/register">Create an account</a>
+      </div>
     </main>
   );
 }

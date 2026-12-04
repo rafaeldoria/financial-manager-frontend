@@ -49,7 +49,14 @@ export default function RegistrationPage() {
   }
 
   return (
-    <PublicLayout title="Create an account">
+    <PublicLayout
+      title="Create an account"
+      footer={(
+        <p className="mt-4 text-center">
+          <a className="font-semibold text-accent underline" href="/login">Sign in</a>
+        </p>
+      )}
+    >
       {!registered && (
         <form ref={formRef} onSubmit={submit} aria-busy={pending}>
           <fieldset disabled={pending} className="grid min-w-0 gap-4">
@@ -67,7 +74,7 @@ export default function RegistrationPage() {
               type="password"
               autoComplete="new-password"
               required
-              hint="Use at least 15 characters."
+              hint="Use at least 8 characters."
               error={errors.password?.[0]}
             />
             <Button type="submit" pendingLabel={pending ? 'Creating account…' : undefined}>
