@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import LoginPage from './identity/LoginPage.jsx';
 import RegistrationPage from './identity/RegistrationPage.jsx';
 
 const root = createRoot(document.getElementById('root'));
@@ -19,6 +20,8 @@ if (import.meta.env.DEV && window.location.pathname === '/foundation') {
   });
 } else if (window.location.pathname === '/register') {
   render(RegistrationPage);
+} else if (window.location.pathname === '/login') {
+  render(LoginPage);
 } else {
   render(App);
 }

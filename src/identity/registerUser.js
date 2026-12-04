@@ -1,22 +1,7 @@
-const jsonHeaders = { Accept: 'application/json' };
+import { postWithCsrf } from './csrf.js';
 
 export async function registerUser(credentials) {
-  const csrfResponse = await fetch('/sanctum/csrf-cookie', { headers: jsonHeaders });
-  const cookie = document.cookie.split('; ').find((entry) => entry.startsWith('XSRF-TOKEN='));
-
-  if (!csrfResponse.ok || !cookie) {
-    throw new Error('Could not initialize CSRF protection');
-  }
-
-  const response = await fetch('/api/register', {
-    method: 'POST',
-    headers: {
-      ...jsonHeaders,
-      'Content-Type': 'application/json',
-      'X-XSRF-TOKEN': decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)),
-    },
-    body: JSON.stringify(credentials),
-  });
+  const response = await postWithCsrf('/api/register', credentials);
 
   if (response.status === 201) return null;
   if (response.status === 422) {
