@@ -6,25 +6,27 @@ import LoginPage from './identity/LoginPage.jsx';
 import RegistrationPage from './identity/RegistrationPage.jsx';
 
 const root = createRoot(document.getElementById('root'));
+const pathname = window.location.pathname;
+const accountEdit = /^\/accounts\/([0-9]+)\/edit$/.exec(pathname);
 
-function render(Page) {
+function render(Page, props) {
   root.render(
     <StrictMode>
-      <Page />
+      <Page {...props} />
     </StrictMode>,
   );
 }
 
-if (import.meta.env.DEV && window.location.pathname === '/foundation') {
+if (import.meta.env.DEV && pathname === '/foundation') {
   import('./foundation/FoundationPreview.jsx').then(({ default: FoundationPreview }) => {
     render(FoundationPreview);
   });
-} else if (window.location.pathname === '/register') {
+} else if (pathname === '/register') {
   render(RegistrationPage);
-} else if (window.location.pathname === '/login') {
+} else if (pathname === '/login') {
   render(LoginPage);
-} else if (window.location.pathname === '/accounts') {
-  render(AccountsPage);
+} else if (pathname === '/accounts' || accountEdit) {
+  render(AccountsPage, { accountId: accountEdit?.[1] });
 } else {
   render(App);
 }

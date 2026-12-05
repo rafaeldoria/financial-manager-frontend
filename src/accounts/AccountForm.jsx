@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
 import TextField from '../components/TextField.jsx';
-import { createAccount } from './accountsApi.js';
+import { saveAccount } from './accountsApi.js';
 
 function toApiAmount(value) {
   const amount = value.trim();
@@ -13,14 +13,22 @@ function toApiAmount(value) {
   return `${sign}${whole.replace(/^0+(?=[0-9])/, '')}.${fraction.padEnd(2, '0')}`;
 }
 
-export default function AccountForm({ onCreate, onAccessChange }) {
+export default function AccountForm({ account, onSave, onAccessChange }) {
   const formRef = useRef(null);
+  const focusAfterSubmit = useRef(false);
+  const [name, setName] = useState(account?.name ?? '');
+  const [openingBalance, setOpeningBalance] = useState(account?.opening_balance.replace('.', ',') ?? '');
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState({});
 
-  useEffect(() => {
-    if (pending) return;
+  const amount = toApiAmount(openingBalance);
+  const accountName = name.trim();
+  const hasChanges = !account || accountName !== account.name || amount !== account.opening_balance;
 
+  useEffect(() => {
+    if (pending || !focusAfterSubmit.current) return;
+
+    focusAfterSubmit.current = false;
     if (feedback.errors) {
       formRef.current?.querySelector('[aria-invalid="true"]')?.focus();
     } else if (feedback.success) {
@@ -28,45 +36,65 @@ export default function AccountForm({ onCreate, onAccessChange }) {
     }
   }, [pending, feedback]);
 
+  function changeField(event) {
+    const { name: field, value } = event.target;
+    if (field === 'name') {
+      setName(value);
+    } else {
+      setOpeningBalance(value);
+    }
+
+    setFeedback((current) => {
+      if (!current.errors?.[field]) return current;
+
+      const errors = { ...current.errors };
+      delete errors[field];
+      return Object.keys(errors).length ? { ...current, errors } : {};
+    });
+  }
+
   async function submit(event) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !hasChanges) return;
 
-    const form = event.currentTarget;
-    const data = new FormData(form);
+    const fields = {};
+    if (!account || accountName !== account.name) fields.name = accountName;
+    if (!account || amount !== account.opening_balance) fields.opening_balance = amount;
+
     setPending(true);
     setFeedback({});
 
     try {
-      const result = await createAccount({
-        name: data.get('name'),
-        opening_balance: toApiAmount(data.get('opening_balance')),
-      });
+      const result = await saveAccount(fields, account?.id);
+      focusAfterSubmit.current = Boolean(result.errors || result.account);
 
       if (result.status) {
         onAccessChange(result.status);
       } else if (result.account) {
-        onCreate(result.account);
-        form.reset();
-        setFeedback({ success: 'Account created.' });
+        onSave(result.account);
+        setName(account ? result.account.name : '');
+        setOpeningBalance(account ? result.account.opening_balance.replace('.', ',') : '');
+        setFeedback({ success: account ? 'Account updated.' : 'Account created.' });
       } else {
         setFeedback(result);
       }
     } catch {
-      setFeedback({ message: 'We could not create the account. Try again.' });
+      setFeedback({ message: account ? 'We could not save your changes. Try again.' : 'We could not create the account. Try again.' });
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <section aria-labelledby="create-account-title" className="min-w-0 self-start rounded-panel border border-divider bg-surface p-4 sm:p-6">
-      <h2 id="create-account-title" className="mb-4 text-section font-semibold">Create an account</h2>
+    <section aria-labelledby="account-form-title" className="min-w-0 self-start rounded-panel border border-divider bg-surface p-4 sm:p-6">
+      <h2 id="account-form-title" className="mb-4 text-section font-semibold">{account ? 'Account details' : 'Create an account'}</h2>
       <form ref={formRef} onSubmit={submit} aria-busy={pending}>
         <fieldset disabled={pending} className="grid min-w-0 gap-4">
           <TextField
             label="Account name"
             name="name"
+            value={name}
+            onChange={changeField}
             required
             maxLength={255}
             error={feedback.errors?.name?.[0]}
@@ -74,16 +102,24 @@ export default function AccountForm({ onCreate, onAccessChange }) {
           <TextField
             label="Opening balance (BRL)"
             name="opening_balance"
+            value={openingBalance}
+            onChange={changeField}
             inputMode="decimal"
             hint="For example, 1234,56. Enter 0 for a zero balance."
             required
             error={feedback.errors?.opening_balance?.[0]}
           />
           <div>
-            <Button type="submit" pendingLabel={pending ? 'Creating…' : undefined}>Create account</Button>
+            <Button type="submit" disabled={!hasChanges} pendingLabel={pending ? (account ? 'Saving…' : 'Creating…') : undefined}>
+              {account ? 'Save changes' : 'Create account'}
+            </Button>
           </div>
         </fieldset>
-        <FormFeedback error={feedback.message} pending={pending ? 'Creating your account.' : undefined} success={feedback.success} />
+        <FormFeedback
+          error={feedback.message}
+          pending={pending ? (account ? 'Saving your changes.' : 'Creating your account.') : undefined}
+          success={feedback.success}
+        />
       </form>
     </section>
   );
