@@ -42,3 +42,22 @@ export async function saveAccount(account, accountId) {
       throw new Error('Could not save the account');
   }
 }
+
+export async function deleteAccount(accountId) {
+  const response = await requestWithCsrf(`${accountsUrl}/${accountId}`, 'DELETE');
+
+  switch (response.status) {
+    case 204:
+      return { deleted: true };
+    case 401:
+      return { status: 'signed-out' };
+    case 403:
+      return { status: 'unverified' };
+    case 404:
+      return { message: 'This account is no longer available. Reload the page to refresh your accounts.' };
+    case 419:
+      return { message: 'Your session expired. Sign in again and retry.' };
+    default:
+      throw new Error('Could not delete the account');
+  }
+}

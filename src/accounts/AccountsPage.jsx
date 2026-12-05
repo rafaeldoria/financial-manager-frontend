@@ -1,20 +1,66 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
 import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 import AccountForm from './AccountForm.jsx';
-import { loadAccounts } from './accountsApi.js';
+import { deleteAccount, loadAccounts } from './accountsApi.js';
 
 const navigation = financialNavigation('/accounts');
 const linkStyle = 'font-semibold text-accent underline underline-offset-4';
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-function AccountList({ accounts }) {
+function AccountList({ accounts, onDelete, onAccessChange }) {
+  const dialogRef = useRef(null);
+  const cancelRef = useRef(null);
+  const headingRef = useRef(null);
+  const [target, setTarget] = useState(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  function openDeleteDialog(account) {
+    // Commit the account name before the dialog moves focus and announces its description.
+    flushSync(() => {
+      setTarget(account);
+      setError('');
+      setSuccess('');
+    });
+    dialogRef.current.showModal();
+    cancelRef.current.focus();
+  }
+
+  async function confirmDeletion(event) {
+    event.preventDefault();
+    if (pending) return;
+
+    setPending(true);
+    setError('');
+    try {
+      const result = await deleteAccount(target.id);
+      if (result.status) {
+        dialogRef.current.close();
+        onAccessChange(result.status);
+      } else if (result.deleted) {
+        dialogRef.current.close();
+        headingRef.current.focus();
+        onDelete(target.id);
+        setSuccess('Account deleted.');
+      } else {
+        setError(result.message);
+      }
+    } catch {
+      setError('We could not delete the account. Try again.');
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <section aria-labelledby="account-list-title" className="min-w-0 self-start rounded-panel border border-divider bg-surface p-4 sm:p-6">
-      <h2 id="account-list-title" className="mb-4 text-section font-semibold">Your accounts</h2>
+      <h2 ref={headingRef} tabIndex={-1} id="account-list-title" className="mb-4 text-section font-semibold">Your accounts</h2>
       {accounts.length === 0 ? (
         <p className="text-muted">You have no accounts yet. Create an account to see its current balance here.</p>
       ) : (
@@ -30,8 +76,16 @@ function AccountList({ accounts }) {
               <tr key={id} className="border-b border-divider last:border-0">
                 <th scope="row" className="wrap-anywhere py-3 pe-2 text-start font-medium">
                   {name}
-                  <div>
-                    <a className={linkStyle} aria-label={`Edit ${name}`} href={`/accounts/${id}/edit`}>Edit</a>
+                  <div className="flex flex-wrap items-center gap-x-3">
+                    <a className={`${linkStyle} inline-flex min-h-11 items-center`} aria-label={`Edit ${name}`} href={`/accounts/${id}/edit`}>Edit</a>
+                    <button
+                      type="button"
+                      className="min-h-11 font-semibold text-danger underline underline-offset-4"
+                      aria-label={`Delete ${name}`}
+                      onClick={() => openDeleteDialog({ id, name })}
+                    >
+                      Delete
+                    </button>
                   </div>
                 </th>
                 <td className="py-3 text-end font-semibold whitespace-nowrap tabular-nums">{brl.format(current_balance)}</td>
@@ -40,6 +94,28 @@ function AccountList({ accounts }) {
           </tbody>
         </table>
       )}
+      <FormFeedback success={success} />
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="delete-account-title"
+        aria-describedby="delete-account-description"
+        onCancel={(event) => { if (pending) event.preventDefault(); }}
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-panel border border-divider bg-surface p-4 text-ink shadow-xl backdrop:bg-scrim/40 sm:p-6"
+      >
+        <h2 id="delete-account-title" className="text-section font-semibold">Delete account?</h2>
+        <p id="delete-account-description" className="mt-3 wrap-anywhere text-muted">
+          <strong className="text-ink">{target?.name}</strong> will be permanently deleted.
+        </p>
+        <form onSubmit={confirmDeletion}>
+          <FormFeedback error={error} pending={pending ? 'Deleting account…' : undefined} />
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <Button ref={cancelRef} variant="secondary" disabled={pending} onClick={() => dialogRef.current.close()}>Cancel</Button>
+            <Button type="submit" variant="danger" aria-disabled={pending}>
+              Delete account
+            </Button>
+          </div>
+        </form>
+      </dialog>
     </section>
   );
 }
@@ -102,7 +178,11 @@ export default function AccountsPage({ accountId }) {
             onSave={(account) => setView((current) => ({ ...current, data: [account, ...current.data] }))}
             onAccessChange={(status) => setView({ status })}
           />
-          <AccountList accounts={view.data} />
+          <AccountList
+            accounts={view.data}
+            onDelete={(id) => setView((current) => ({ ...current, data: current.data.filter((account) => account.id !== id) }))}
+            onAccessChange={(status) => setView({ status })}
+          />
         </div>
       )}
     </AuthenticatedLayout>
