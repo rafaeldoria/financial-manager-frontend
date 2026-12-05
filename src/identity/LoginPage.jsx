@@ -5,7 +5,7 @@ import TextField from '../components/TextField.jsx';
 import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import { financialNavigation } from '../layouts/financialNavigation.js';
-import { getCurrentUser, logIn } from './session.js';
+import { getCurrentUser, logIn, watchSessionChanges } from './session.js';
 
 const navigation = financialNavigation('/login');
 
@@ -16,6 +16,8 @@ export default function LoginPage() {
   const [sessionError, setSessionError] = useState(false);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState({});
+
+  useEffect(() => watchSessionChanges(() => window.location.reload()), []);
 
   useEffect(() => {
     const controller = new AbortController();

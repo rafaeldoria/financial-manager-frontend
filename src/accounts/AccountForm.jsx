@@ -13,7 +13,7 @@ function toApiAmount(value) {
   return `${sign}${whole.replace(/^0+(?=[0-9])/, '')}.${fraction.padEnd(2, '0')}`;
 }
 
-export default function AccountForm({ account, onSave, onAccessChange }) {
+export default function AccountForm({ account, sessionContext, onSave, onAccessChange }) {
   const formRef = useRef(null);
   const focusAfterSubmit = useRef(false);
   const [name, setName] = useState(account?.name ?? '');
@@ -65,7 +65,7 @@ export default function AccountForm({ account, onSave, onAccessChange }) {
     setFeedback({});
 
     try {
-      const result = await saveAccount(fields, account?.id);
+      const result = await saveAccount(fields, account?.id, sessionContext);
       focusAfterSubmit.current = Boolean(result.errors || result.account);
 
       if (result.status) {

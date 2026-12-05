@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
+import SessionChangedFeedback from '../identity/SessionChangedFeedback.jsx';
+import { watchSessionChanges } from '../identity/session.js';
 import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import { financialNavigation } from '../layouts/financialNavigation.js';
@@ -11,7 +13,7 @@ import { deleteCategory, loadCategories } from './categoriesApi.js';
 const navigation = financialNavigation('/categories');
 const linkStyle = 'font-semibold text-accent underline underline-offset-4';
 
-function CategoryList({ categories, onDelete, onAccessChange }) {
+function CategoryList({ categories, sessionContext, onDelete, onAccessChange }) {
   const dialogRef = useRef(null);
   const cancelRef = useRef(null);
   const headingRef = useRef(null);
@@ -38,7 +40,8 @@ function CategoryList({ categories, onDelete, onAccessChange }) {
     setPending(true);
     setError('');
     try {
-      const result = await deleteCategory(target.id);
+      const result = await deleteCategory(target.id, sessionContext);
+      if (!dialogRef.current) return;
       if (result.status) {
         dialogRef.current.close();
         onAccessChange(result.status);
@@ -127,12 +130,20 @@ export default function CategoriesPage({ categoryId }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    const stopWatching = watchSessionChanges(() => {
+      controller.abort();
+      setView({ status: 'session-changed' });
+    });
+
     loadCategories(categoryId, controller.signal).then((result) => {
       if (!controller.signal.aborted) setView(result);
     }).catch(() => {
       if (!controller.signal.aborted) setView({ status: 'error' });
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      stopWatching();
+    };
   }, [categoryId, attempt]);
 
   function retry() {
@@ -161,12 +172,14 @@ export default function CategoriesPage({ categoryId }) {
         </>
       )}
       {view.status === 'unverified' && <p role="status" className="text-muted">A verified email address is required to manage categories.</p>}
+      {view.status === 'session-changed' && <SessionChangedFeedback />}
       {view.status === 'not-found' && <FormFeedback error="This category could not be found." />}
       {view.status === 'ready' && categoryId && (
         <div className="max-w-md">
           <CategoryForm
             category={view.data}
-            onSave={(category) => setView({ status: 'ready', data: category })}
+            sessionContext={view.sessionContext}
+            onSave={(category) => setView((current) => current.status === 'ready' ? { ...current, data: category } : current)}
             onAccessChange={(status) => setView({ status })}
           />
         </div>
@@ -174,11 +187,13 @@ export default function CategoriesPage({ categoryId }) {
       {view.status === 'ready' && !categoryId && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:gap-6">
           <CategoryForm
+            sessionContext={view.sessionContext}
             onSave={(category) => setView((current) => current.status === 'ready' ? { ...current, data: [category, ...current.data] } : current)}
             onAccessChange={(status) => setView({ status })}
           />
           <CategoryList
             categories={view.data}
+            sessionContext={view.sessionContext}
             onDelete={(id) => setView((current) => current.status === 'ready' ? { ...current, data: current.data.filter((category) => category.id !== id) } : current)}
             onAccessChange={(status) => setView({ status })}
           />
