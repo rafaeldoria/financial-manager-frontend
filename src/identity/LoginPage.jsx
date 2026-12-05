@@ -4,9 +4,10 @@ import FormFeedback from '../components/FormFeedback.jsx';
 import TextField from '../components/TextField.jsx';
 import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
 import PublicLayout from '../layouts/PublicLayout.jsx';
+import { financialNavigation } from '../layouts/financialNavigation.js';
 import { getCurrentUser, logIn } from './session.js';
 
-const accountNavigation = [{ href: '/login', label: 'Account', current: true }];
+const navigation = financialNavigation('/login');
 
 export default function LoginPage() {
   const formRef = useRef(null);
@@ -63,7 +64,7 @@ export default function LoginPage() {
 
   if (user) {
     return (
-      <AuthenticatedLayout title="Account" navigation={accountNavigation}>
+      <AuthenticatedLayout title="Account" navigation={navigation}>
         <p className="wrap-anywhere text-muted">
           Signed in as <strong className="font-semibold text-ink">{user.email}</strong>
         </p>
