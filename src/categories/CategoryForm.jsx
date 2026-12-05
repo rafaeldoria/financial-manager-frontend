@@ -4,7 +4,7 @@ import FormFeedback from '../components/FormFeedback.jsx';
 import TextField from '../components/TextField.jsx';
 import { saveCategory } from './categoriesApi.js';
 
-export default function CategoryForm({ category, onSave, onAccessChange }) {
+export default function CategoryForm({ category, sessionContext, onSave, onAccessChange }) {
   const formRef = useRef(null);
   const typeId = useId();
   const [name, setName] = useState(category?.name ?? '');
@@ -32,7 +32,7 @@ export default function CategoryForm({ category, onSave, onAccessChange }) {
     setFeedback({});
     try {
       const fields = category ? { name } : { name, type };
-      const result = await saveCategory(fields, category?.id);
+      const result = await saveCategory(fields, category?.id, sessionContext);
       if (result.status) {
         onAccessChange(result.status);
       } else if (result.category) {

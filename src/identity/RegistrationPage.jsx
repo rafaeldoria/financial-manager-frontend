@@ -29,14 +29,14 @@ export default function RegistrationPage() {
     setErrors({});
 
     try {
-      const fieldErrors = await registerUser({
+      const result = await registerUser({
         email: data.get('email'),
         password: data.get('password'),
       });
 
-      if (fieldErrors) {
-        setErrors(fieldErrors);
-        setFailure('Check the highlighted fields and try again.');
+      if (result) {
+        setErrors(result.errors ?? {});
+        setFailure(result.message ?? 'Check the highlighted fields and try again.');
       } else {
         form.reset();
         setRegistered(true);

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
+import SessionChangedFeedback from '../identity/SessionChangedFeedback.jsx';
+import { watchSessionChanges } from '../identity/session.js';
 import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import { financialNavigation } from '../layouts/financialNavigation.js';
@@ -12,7 +14,7 @@ const navigation = financialNavigation('/accounts');
 const linkStyle = 'font-semibold text-accent underline underline-offset-4';
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-function AccountList({ accounts, onDelete, onAccessChange }) {
+function AccountList({ accounts, sessionContext, onDelete, onAccessChange }) {
   const dialogRef = useRef(null);
   const cancelRef = useRef(null);
   const headingRef = useRef(null);
@@ -39,7 +41,8 @@ function AccountList({ accounts, onDelete, onAccessChange }) {
     setPending(true);
     setError('');
     try {
-      const result = await deleteAccount(target.id);
+      const result = await deleteAccount(target.id, sessionContext);
+      if (!dialogRef.current) return;
       if (result.status) {
         dialogRef.current.close();
         onAccessChange(result.status);
@@ -127,12 +130,20 @@ export default function AccountsPage({ accountId }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    const stopWatching = watchSessionChanges(() => {
+      controller.abort();
+      setView({ status: 'session-changed' });
+    });
+
     loadAccounts(accountId, controller.signal).then((result) => {
       if (!controller.signal.aborted) setView(result);
     }).catch(() => {
       if (!controller.signal.aborted) setView({ status: 'error' });
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      stopWatching();
+    };
   }, [accountId, attempt]);
 
   function retry() {
@@ -163,12 +174,14 @@ export default function AccountsPage({ accountId }) {
         </>
       )}
       {view.status === 'unverified' && <p role="status" className="text-muted">A verified email address is required to manage accounts.</p>}
+      {view.status === 'session-changed' && <SessionChangedFeedback />}
       {view.status === 'not-found' && <FormFeedback error="This account could not be found." />}
       {view.status === 'ready' && accountId && (
         <div className="max-w-md">
           <AccountForm
             account={view.data}
-            onSave={(account) => setView({ status: 'ready', data: account })}
+            sessionContext={view.sessionContext}
+            onSave={(account) => setView((current) => current.status === 'ready' ? { ...current, data: account } : current)}
             onAccessChange={(status) => setView({ status })}
           />
         </div>
@@ -176,12 +189,14 @@ export default function AccountsPage({ accountId }) {
       {view.status === 'ready' && !accountId && (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:gap-6">
           <AccountForm
-            onSave={(account) => setView((current) => ({ ...current, data: [account, ...current.data] }))}
+            sessionContext={view.sessionContext}
+            onSave={(account) => setView((current) => current.status === 'ready' ? { ...current, data: [account, ...current.data] } : current)}
             onAccessChange={(status) => setView({ status })}
           />
           <AccountList
             accounts={view.data}
-            onDelete={(id) => setView((current) => ({ ...current, data: current.data.filter((account) => account.id !== id) }))}
+            sessionContext={view.sessionContext}
+            onDelete={(id) => setView((current) => current.status === 'ready' ? { ...current, data: current.data.filter((account) => account.id !== id) } : current)}
             onAccessChange={(status) => setView({ status })}
           />
         </div>
