@@ -72,10 +72,11 @@ function AccountList({ accounts, onDelete, onAccessChange }) {
             </tr>
           </thead>
           <tbody>
-            {accounts.map(({ id, name, current_balance }) => (
+            {accounts.map(({ id, name, current_balance, status }) => (
               <tr key={id} className="border-b border-divider last:border-0">
                 <th scope="row" className="wrap-anywhere py-3 pe-2 text-start font-medium">
                   {name}
+                  {status === 'active' && <p className="text-sm font-normal text-muted">Active</p>}
                   <div className="flex flex-wrap items-center gap-x-3">
                     <a className={`${linkStyle} inline-flex min-h-11 items-center`} aria-label={`Edit ${name}`} href={`/accounts/${id}/edit`}>Edit</a>
                     <button
