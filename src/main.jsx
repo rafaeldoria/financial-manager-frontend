@@ -2,12 +2,15 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import AccountsPage from './accounts/AccountsPage.jsx';
+import { entryOptions } from './entries/entryOptions.js';
+import EntriesPage from './entries/EntriesPage.jsx';
 import CategoriesPage from './categories/CategoriesPage.jsx';
 import LoginPage from './identity/LoginPage.jsx';
 import RegistrationPage from './identity/RegistrationPage.jsx';
 
 const root = createRoot(document.getElementById('root'));
 const pathname = window.location.pathname;
+const entries = /^\/(income|expenses)(?:\/(new|[0-9]+)(\/edit)?)?$/.exec(pathname);
 const categoryEdit = /^\/categories\/([0-9]+)\/edit$/.exec(pathname);
 const accountEdit = /^\/accounts\/([0-9]+)\/edit$/.exec(pathname);
 
@@ -29,6 +32,10 @@ if (import.meta.env.DEV && pathname === '/foundation') {
   render(LoginPage);
 } else if (pathname === '/accounts' || accountEdit) {
   render(AccountsPage, { accountId: accountEdit?.[1] });
+} else if (entries && !(entries[2] === 'new' && entries[3])) {
+  const [, kind, target, editing] = entries;
+  const mode = target === 'new' ? 'new' : editing ? 'edit' : target ? 'detail' : 'list';
+  render(EntriesPage, { options: entryOptions[kind], entryId: target === 'new' ? undefined : target, mode });
 } else if (pathname === '/categories' || categoryEdit) {
   render(CategoriesPage, { categoryId: categoryEdit?.[1] });
 } else {

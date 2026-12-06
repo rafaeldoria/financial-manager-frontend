@@ -47,8 +47,10 @@ export async function deleteCategory(categoryId, sessionContext) {
       return { deleted: true };
     case 404:
       return { message: 'This category is no longer available. Return to the list and refresh it.' };
-    case 422:
-      return { message: 'Deletion requires confirmation. Cancel and try again.' };
+    case 422: {
+      const { errors } = await response.json();
+      return { message: errors?.category?.[0] ?? 'Deletion requires confirmation. Cancel and try again.' };
+    }
     default:
       throw new Error('Could not delete category');
   }
