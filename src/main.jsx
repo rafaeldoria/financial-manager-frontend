@@ -7,10 +7,12 @@ import EntriesPage from './entries/EntriesPage.jsx';
 import CategoriesPage from './categories/CategoriesPage.jsx';
 import LoginPage from './identity/LoginPage.jsx';
 import RegistrationPage from './identity/RegistrationPage.jsx';
+import TransfersPage from './transfers/TransfersPage.jsx';
 
 const root = createRoot(document.getElementById('root'));
 const pathname = window.location.pathname;
 const entries = /^\/(income|expenses)(?:\/(new|[0-9]+)(\/edit)?)?$/.exec(pathname);
+const transfers = /^\/transfers(?:\/(new|[0-9]+)(\/edit)?)?$/.exec(pathname);
 const categoryEdit = /^\/categories\/([0-9]+)\/edit$/.exec(pathname);
 const accountEdit = /^\/accounts\/([0-9]+)\/edit$/.exec(pathname);
 
@@ -36,6 +38,10 @@ if (import.meta.env.DEV && pathname === '/foundation') {
   const [, kind, target, editing] = entries;
   const mode = target === 'new' ? 'new' : editing ? 'edit' : target ? 'detail' : 'list';
   render(EntriesPage, { options: entryOptions[kind], entryId: target === 'new' ? undefined : target, mode });
+} else if (transfers && !(transfers[1] === 'new' && transfers[2])) {
+  const [, target, editing] = transfers;
+  const mode = target === 'new' ? 'new' : editing ? 'edit' : target ? 'detail' : 'list';
+  render(TransfersPage, { transferId: target === 'new' ? undefined : target, mode });
 } else if (pathname === '/categories' || categoryEdit) {
   render(CategoriesPage, { categoryId: categoryEdit?.[1] });
 } else {

@@ -1,23 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Button from '../components/Button.jsx';
+import SelectField from '../components/SelectField.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
 import TextField from '../components/TextField.jsx';
 import { toApiAmount } from '../finance/amount.js';
-import { writeEntry } from './entriesApi.js';
-
-function SelectField({ label, error, children, ...props }) {
-  const id = useId();
-  return (
-    <div className="grid gap-2">
-      <label htmlFor={id} className="text-sm font-semibold">{label}</label>
-      <select {...props} id={id} required aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined}
-        className="min-h-11 w-full rounded-control border border-control bg-surface px-3 py-2 aria-invalid:border-danger">
-        {children}
-      </select>
-      {error && <p id={`${id}-error`} className="text-sm text-danger">{error}</p>}
-    </div>
-  );
-}
+import { writeProtectedResource } from '../identity/protectedResource.js';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -51,7 +38,7 @@ export default function EntryForm({ options, entry, accounts, categories, sessio
     setFeedback({});
     try {
       const body = confirmedBalance ? { ...fields, confirmed_balance: confirmedBalance } : fields;
-      const result = await writeEntry(entry ? `/api${path}/${entry.id}` : `/api${path}`, entry ? 'PATCH' : 'POST', body, sessionContext);
+      const result = await writeProtectedResource(entry ? `/api${path}/${entry.id}` : `/api${path}`, entry ? 'PATCH' : 'POST', body, sessionContext);
       if (!formRef.current) return;
 
       if (result.status) {

@@ -7,7 +7,7 @@ import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 import EntryForm from './EntryForm.jsx';
-import { loadEntryData, writeEntry } from './entriesApi.js';
+import { loadProtectedResource, writeProtectedResource } from '../identity/protectedResource.js';
 
 const link = 'inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-4';
 const panel = 'rounded-panel border border-divider bg-surface p-4 sm:p-6';
@@ -66,7 +66,7 @@ function EntryDetails({ options, entry, account, category, sessionContext, onAcc
     setPending(true);
     setError('');
     try {
-      const result = await writeEntry(`/api${options.path}/${entry.id}`, 'DELETE', { confirmed: true }, sessionContext);
+      const result = await writeProtectedResource(`/api${options.path}/${entry.id}`, 'DELETE', { confirmed: true }, sessionContext);
       if (!dialog.current) return;
 
       if (result.status) {
@@ -139,9 +139,9 @@ export default function EntriesPage({ options, entryId, mode }) {
     });
     const entryPath = entryId ? `/api${path}/${entryId}` : `/api${path}?page=${encodeURIComponent(page)}`;
     Promise.all([
-      mode === 'new' ? null : loadEntryData(entryPath, controller.signal),
-      loadEntryData('/api/accounts', controller.signal),
-      loadEntryData('/api/categories', controller.signal),
+      mode === 'new' ? null : loadProtectedResource(entryPath, controller.signal),
+      loadProtectedResource('/api/accounts', controller.signal),
+      loadProtectedResource('/api/categories', controller.signal),
     ]).then((results) => {
       if (controller.signal.aborted) return;
       const [entries, accounts, categories] = results;
