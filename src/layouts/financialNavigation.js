@@ -4,6 +4,8 @@ const items = [
   { href: '/income', label: 'Income' },
   { href: '/expenses', label: 'Expenses' },
   { href: '/transfers', label: 'Transfers' },
+  { href: '/recurrences', label: 'Recurring entries' },
+  { href: '/installments', label: 'Installments' },
   { href: '/categories', label: 'Categories' },
 ];
 
