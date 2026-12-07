@@ -47,9 +47,27 @@ export async function deleteAccount(accountId, sessionContext) {
   switch (response.status) {
     case 204:
       return { deleted: true };
+    case 422: {
+      const { errors } = await response.json();
+      return { message: errors?.account?.[0] ?? 'This account cannot be deleted.' };
+    }
     case 404:
       return { message: 'This account is no longer available. Reload the page to refresh your accounts.' };
     default:
       throw new Error('Could not delete the account');
   }
+}
+
+export async function changeAccountStatus(accountId, action, sessionContext) {
+  const response = await requestWithCsrf(`${accountsUrl}/${accountId}/${action}`, 'POST', undefined, sessionContext);
+  const status = protectedAccessStatus(response);
+  if (status) return { status };
+  if (response.status === 404) return { message: 'This account is no longer available. Reload the page to refresh your accounts.' };
+  if (response.status === 422) {
+    const { errors } = await response.json();
+    return { message: errors?.account?.[0] ?? 'The account status could not be changed.' };
+  }
+  if (!response.ok) throw new Error('Could not change the account status');
+  const { data } = await response.json();
+  return { account: data };
 }

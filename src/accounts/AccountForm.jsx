@@ -2,16 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
 import TextField from '../components/TextField.jsx';
+import { toApiAmount } from '../finance/amount.js';
 import { saveAccount } from './accountsApi.js';
-
-function toApiAmount(value) {
-  const amount = value.trim();
-  const parts = /^(-?)([0-9]+)(?:[,.]([0-9]{1,2}))?$/.exec(amount);
-  if (!parts) return amount;
-
-  const [, sign, whole, fraction = ''] = parts;
-  return `${sign}${whole.replace(/^0+(?=[0-9])/, '')}.${fraction.padEnd(2, '0')}`;
-}
 
 export default function AccountForm({ account, sessionContext, onSave, onAccessChange }) {
   const formRef = useRef(null);
@@ -22,8 +14,9 @@ export default function AccountForm({ account, sessionContext, onSave, onAccessC
   const [feedback, setFeedback] = useState({});
 
   const amount = toApiAmount(openingBalance);
+  const openingBalanceEditable = account?.opening_balance_editable !== false;
   const accountName = name.trim();
-  const hasChanges = !account || accountName !== account.name || amount !== account.opening_balance;
+  const hasChanges = !account || accountName !== account.name || (openingBalanceEditable && amount !== account.opening_balance);
 
   useEffect(() => {
     if (pending || !focusAfterSubmit.current) return;
@@ -59,7 +52,7 @@ export default function AccountForm({ account, sessionContext, onSave, onAccessC
 
     const fields = {};
     if (!account || accountName !== account.name) fields.name = accountName;
-    if (!account || amount !== account.opening_balance) fields.opening_balance = amount;
+    if (!account || (openingBalanceEditable && amount !== account.opening_balance)) fields.opening_balance = amount;
 
     setPending(true);
     setFeedback({});
@@ -105,7 +98,8 @@ export default function AccountForm({ account, sessionContext, onSave, onAccessC
             value={openingBalance}
             onChange={changeField}
             inputMode="decimal"
-            hint="For example, 1234,56. Enter 0 for a zero balance."
+            hint={openingBalanceEditable ? 'For example, 1234,56. Enter 0 for a zero balance.' : 'Financial entries are linked to this account.'}
+            readOnly={!openingBalanceEditable}
             required
             error={feedback.errors?.opening_balance?.[0]}
           />

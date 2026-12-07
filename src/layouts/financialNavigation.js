@@ -1,6 +1,11 @@
 const items = [
   { href: '/login', label: 'Account' },
   { href: '/accounts', label: 'Accounts' },
+  { href: '/income', label: 'Income' },
+  { href: '/expenses', label: 'Expenses' },
+  { href: '/transfers', label: 'Transfers' },
+  { href: '/recurrences', label: 'Recurring entries' },
+  { href: '/installments', label: 'Installments' },
   { href: '/categories', label: 'Categories' },
 ];
 
