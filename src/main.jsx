@@ -10,6 +10,7 @@ import RegistrationPage from './identity/RegistrationPage.jsx';
 import TransfersPage from './transfers/TransfersPage.jsx';
 import SchedulesPage from './schedules/SchedulesPage.jsx';
 import InstallmentsPage from './installments/InstallmentsPage.jsx';
+import CashFlowPage from './cashflow/CashFlowPage.jsx';
 
 const root = createRoot(document.getElementById('root'));
 const pathname = window.location.pathname;
@@ -52,6 +53,8 @@ if (import.meta.env.DEV && pathname === '/foundation') {
 } else if (installments) {
   const target = installments[1];
   render(InstallmentsPage, { id: target === 'new' ? undefined : target, mode: target === 'new' ? 'new' : target ? 'detail' : 'list' });
+} else if (pathname === '/cash-flow') {
+  render(CashFlowPage);
 } else if (pathname === '/categories' || categoryEdit) {
   render(CategoriesPage, { categoryId: categoryEdit?.[1] });
 } else {

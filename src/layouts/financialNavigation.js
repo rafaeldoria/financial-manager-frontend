@@ -3,6 +3,7 @@ const items = [
   { href: '/accounts', label: 'Accounts' },
   { href: '/income', label: 'Income' },
   { href: '/expenses', label: 'Expenses' },
+  { href: '/cash-flow', label: 'Cash flow' },
   { href: '/transfers', label: 'Transfers' },
   { href: '/recurrences', label: 'Recurring entries' },
   { href: '/installments', label: 'Installments' },
