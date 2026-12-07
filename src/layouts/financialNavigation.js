@@ -1,5 +1,6 @@
 const items = [
   { href: '/login', label: 'Account' },
+  { href: '/dashboard', label: 'Dashboard' },
   { href: '/accounts', label: 'Accounts' },
   { href: '/income', label: 'Income' },
   { href: '/expenses', label: 'Expenses' },
