@@ -56,7 +56,7 @@ export default function LoginPage() {
       if (!currentUser) throw new Error('Login did not establish a session');
 
       signedInHere.current = true;
-      setUser(currentUser);
+      window.location.assign('/dashboard');
     } catch {
       setFeedback({ message: 'We could not sign you in. Try again.' });
     } finally {
