@@ -7,6 +7,8 @@ import ProtectedPage from '../components/ProtectedPage.jsx';
 import SelectField from '../components/SelectField.jsx';
 import { link, panel } from '../components/styles.js';
 import TextField from '../components/TextField.jsx';
+import CardPurchaseFields from '../entries/CardPurchaseFields.jsx';
+import { cardPurchaseBody } from '../entries/cardPurchaseBody.js';
 import { toApiAmount } from '../finance/amount.js';
 import { businessToday, formatBrl, formatDate } from '../finance/format.js';
 import { financialNavigation } from '../layouts/financialNavigation.js';
@@ -24,6 +26,7 @@ function PlanFields({ plan, accounts, categories, errors }) {
         <TextField name="total_amount" label="Total amount (BRL)" inputMode="decimal" required error={error('total_amount')} />
         <TextField name="installment_count" label="Number of installments" type="number" min={1} max={120} required error={error('installment_count')} />
         <TextField name="first_date" label="First installment date" type="date" required error={error('first_date')} />
+        <CardPurchaseFields errors={errors} />
       </>}
       <SelectField name="account_id" label="Account" defaultValue={plan?.account_id ?? ''} error={error('account_id') ?? error('replacement.account_id')}>
         <option value="" disabled>Select an account</option>
@@ -182,6 +185,7 @@ function CreatePurchase({ accounts, categories, sessionContext, onAccessChange }
       idempotent: true,
       body: {
         ...data,
+        ...cardPurchaseBody(data),
         total_amount: toApiAmount(data.total_amount),
         installment_count: Number(data.installment_count),
         account_id: Number(data.account_id),
