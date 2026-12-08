@@ -86,7 +86,7 @@ export default function RegistrationPage() {
       <FormFeedback
         error={failure}
         pending={pending ? 'Creating your account.' : undefined}
-        success={registered ? 'Your account has been created.' : undefined}
+        success={registered ? 'Your account has been created. Check your email for the link that verifies your address, then sign in.' : undefined}
       />
     </PublicLayout>
   );

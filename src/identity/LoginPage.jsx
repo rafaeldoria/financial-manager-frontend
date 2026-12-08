@@ -34,6 +34,10 @@ export default function LoginPage() {
   }, [pending, feedback]);
 
   useEffect(() => {
+    if (user && !user.email_verified) window.location.replace('/verify-email');
+  }, [user]);
+
+  useEffect(() => {
     if (user && signedInHere.current) document.getElementById('main-content')?.focus();
   }, [user]);
 
@@ -56,7 +60,7 @@ export default function LoginPage() {
       if (!currentUser) throw new Error('Login did not establish a session');
 
       signedInHere.current = true;
-      window.location.assign('/dashboard');
+      window.location.assign(currentUser.email_verified ? '/dashboard' : '/verify-email');
     } catch {
       setFeedback({ message: 'We could not sign you in. Try again.' });
     } finally {
@@ -64,7 +68,7 @@ export default function LoginPage() {
     }
   }
 
-  if (user) {
+  if (user?.email_verified) {
     return (
       <AuthenticatedLayout title="Account" navigation={navigation}>
         <p className="wrap-anywhere text-muted">
@@ -75,7 +79,8 @@ export default function LoginPage() {
   }
 
   const footer = (
-    <p className="mt-4 text-center">
+    <p className="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-2 text-center">
+      <a className="font-semibold text-accent underline" href="/forgot-password">Forgot password?</a>
       <a className="font-semibold text-accent underline" href="/register">Create an account</a>
     </p>
   );

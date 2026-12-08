@@ -4,9 +4,13 @@ import { resolveRoute } from './routes.js';
 
 describe('resolveRoute', () => {
   it.each([
-    ['/', 'home'], ['/login', 'login'], ['/register', 'register'], ['/dashboard', 'dashboard'], ['/cash-flow', 'cash-flow'],
+    ['/', 'home'], ['/login', 'login'], ['/verify-email', 'verify-email'], ['/forgot-password', 'forgot-password'], ['/register', 'register'], ['/dashboard', 'dashboard'], ['/cash-flow', 'cash-flow'],
   ])('opens %s as %s', (pathname, name) => {
     expect(resolveRoute(pathname)).toEqual({ name, props: {} });
+  });
+
+  it('reads the reset token from the path', () => {
+    expect(resolveRoute('/reset-password/abc123')).toEqual({ name: 'reset-password', props: { token: 'abc123' } });
   });
 
   it.each([
@@ -31,7 +35,7 @@ describe('resolveRoute', () => {
 
   // Shapes no page handles end in "not found" instead of showing a wrong page.
   it.each([
-    '/nowhere', '/income/new/edit', '/income/abc', '/income/12/delete', '/transfers/new/edit', '/installments/9/edit', '/accounts/5', '/categories/x/edit', '/login/extra',
+    '/nowhere', '/income/new/edit', '/income/abc', '/income/12/delete', '/transfers/new/edit', '/installments/9/edit', '/accounts/5', '/categories/x/edit', '/login/extra', '/reset-password', '/reset-password/a/b',
   ])('does not know %s', (pathname) => {
     expect(resolveRoute(pathname).name).toBe('not-found');
   });

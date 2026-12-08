@@ -17,6 +17,14 @@ export function watchSessionChanges(onChange) {
   };
 }
 
+function announceSessionChange(message) {
+  if (typeof BroadcastChannel !== 'function') return;
+
+  const channel = new BroadcastChannel(sessionChannel);
+  channel.postMessage(message);
+  channel.close();
+}
+
 export async function getCurrentUser(signal) {
   const response = await fetch('/api/user', { headers: { Accept: 'application/json' }, cache: 'no-store', signal });
 
@@ -30,14 +38,9 @@ export async function logIn(credentials) {
   const response = await sendJson('/api/login', 'POST', credentials, { refreshCsrf: true });
 
   switch (response.status) {
-    case 204: {
-      if (typeof BroadcastChannel === 'function') {
-        const channel = new BroadcastChannel(sessionChannel);
-        channel.postMessage('signed-in');
-        channel.close();
-      }
+    case 204:
+      announceSessionChange('signed-in');
       return {};
-    }
     case 401:
       return { message: 'The email address or password is incorrect.' };
     case 419:
@@ -51,4 +54,12 @@ export async function logIn(credentials) {
     default:
       throw new Error('Login request failed');
   }
+}
+
+/** Ends the session. The other tabs are told so they stop showing the previous user's data. Throws when it fails. */
+export async function logOut() {
+  const response = await sendJson('/api/logout', 'POST', undefined, { refreshCsrf: true });
+  if (response.status !== 204) throw new Error('Logout request failed');
+
+  announceSessionChange('signed-out');
 }

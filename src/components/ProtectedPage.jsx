@@ -18,7 +18,10 @@ export default function ProtectedPage({ view, onRetry, title, subject, navigatio
   return (
     <AuthenticatedLayout title={title} navigation={navigation} action={action}>
       {view.status === 'loading' && <p role="status" className="text-muted">Loading {subject}…</p>}
-      {view.status === 'unverified' && <p role="status" className="text-muted">A verified email is required to see {subject}.</p>}
+      {view.status === 'unverified' && <>
+        <p role="status" className="text-muted">A verified email is required to see {subject}.</p>
+        <a className={link} href="/verify-email">Verify your email</a>
+      </>}
       {view.status === 'session-changed' && <SessionChangedFeedback />}
       {view.status === 'not-found' && <FormFeedback error={notFound ?? `We could not find ${subject}.`} />}
       {['error', 'rate-limited'].includes(view.status) && <>

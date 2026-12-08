@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeApi, invalid } from '../test/fakeApi.js';
 import { registerUser } from './registerUser.js';
-import { getCurrentUser, logIn, watchSessionChanges } from './session.js';
+import { getCurrentUser, logIn, logOut, watchSessionChanges } from './session.js';
 
 describe('logIn', () => {
   const credentials = { email: 'ana@example.test', password: 'secret-password' };
@@ -134,5 +134,29 @@ describe('watchSessionChanges', () => {
 
     expect(onChange).not.toHaveBeenCalled();
     other.close();
+  });
+});
+
+describe('logOut', () => {
+  it('posts the logout with renewed CSRF protection and resolves on 204', async () => {
+    const api = fakeApi({ 'POST /api/logout': { status: 204 } });
+
+    await expect(logOut()).resolves.toBeUndefined();
+
+    expect(api.sent('GET /sanctum/csrf-cookie')).toHaveLength(1);
+    expect(api.sent('POST /api/logout')).toHaveLength(1);
+  });
+
+  it('does not tell the other tabs when the logout failed', async () => {
+    fakeApi({ 'POST /api/logout': { status: 419 } });
+    const heard = vi.fn();
+    const channel = new BroadcastChannel('financial-manager-session');
+    channel.addEventListener('message', heard);
+
+    await expect(logOut()).rejects.toThrow();
+    await new Promise((done) => setTimeout(done, 20));
+    channel.close();
+
+    expect(heard).not.toHaveBeenCalled();
   });
 });
