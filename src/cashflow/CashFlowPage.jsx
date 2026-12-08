@@ -1,25 +1,18 @@
-import { useEffect, useState } from 'react';
+import { loadAll } from '../api/client.js';
+import { useProtectedPage } from '../api/hooks.js';
+import { loadProjection } from '../api/projection.js';
 import Button from '../components/Button.jsx';
-import FormFeedback from '../components/FormFeedback.jsx';
-import { loadProtectedResource, writeProtectedResource } from '../identity/protectedResource.js';
-import { watchSessionChanges } from '../identity/session.js';
-import SessionChangedFeedback from '../identity/SessionChangedFeedback.jsx';
-import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
-import PublicLayout from '../layouts/PublicLayout.jsx';
+import ProtectedPage from '../components/ProtectedPage.jsx';
+import SelectField from '../components/SelectField.jsx';
+import { link, panel } from '../components/styles.js';
+import TextField from '../components/TextField.jsx';
+import { businessMonth, formatBrl, formatDate, formatMonth } from '../finance/format.js';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 
 const path = '/cash-flow';
-const link = 'inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-4';
-const panel = 'rounded-panel border border-divider bg-surface p-4 sm:p-6';
-const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const dueLabels = { overdue: 'Overdue', today: 'Due today', future: 'Upcoming' };
-const field = 'min-h-11 w-full min-w-0 rounded-control border border-control bg-surface px-3 py-2';
 const typeLabels = { all: 'All movements', income: 'Income', expense: 'Expenses', transfer: 'Transfers' };
 const statusLabels = { received: 'Received', paid: 'Paid', completed: 'Completed' };
-
-function displayDate(date) {
-  return date.split('-').reverse().join('/');
-}
 
 function shiftMonth(month, delta) {
   const [year, number] = month.split('-').map(Number);
@@ -27,16 +20,11 @@ function shiftMonth(month, delta) {
   return date.toISOString().slice(0, 7);
 }
 
-function monthName(month) {
-  const [year, number] = month.split('-').map(Number);
-  return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, number - 1, 1)));
-}
-
 function Figure({ label, value, note }) {
   return (
     <div className={panel}>
       <dt className="text-sm text-muted">{label}</dt>
-      <dd className="mt-1 text-section font-semibold tabular-nums">{brl.format(value)}</dd>
+      <dd className="mt-1 text-section font-semibold tabular-nums">{formatBrl(value)}</dd>
       {note && <dd className="mt-1 text-sm text-muted">{note}</dd>}
     </div>
   );
@@ -64,26 +52,18 @@ function Filters({ filters, month, options }) {
     <form method="get" action={path} aria-labelledby="cash-flow-filters" className={`${panel} grid gap-3 sm:grid-cols-2 lg:grid-cols-4`}>
       <h2 id="cash-flow-filters" className="text-section font-semibold sm:col-span-2 lg:col-span-4">Filters</h2>
       <input type="hidden" name="month" value={month} />
-      <label className="grid gap-2 text-sm font-semibold">Account
-        <select name="account_id" defaultValue={filters.account_id} className={field}>
-          <option value="">All accounts</option>
-          {options.accounts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
-      </label>
-      <label className="grid gap-2 text-sm font-semibold">Category
-        <select name="category_id" defaultValue={filters.category_id} className={field}>
-          <option value="">All categories</option>
-          {options.categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
-      </label>
-      <label className="grid gap-2 text-sm font-semibold">Type
-        <select name="type" defaultValue={filters.type} className={field}>
-          {Object.entries(typeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-      <label className="grid gap-2 text-sm font-semibold">Description
-        <input type="search" name="search" maxLength={100} defaultValue={filters.search} className={field} />
-      </label>
+      <SelectField label="Account" name="account_id" required={false} defaultValue={filters.account_id}>
+        <option value="">All accounts</option>
+        {options.accounts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+      </SelectField>
+      <SelectField label="Category" name="category_id" required={false} defaultValue={filters.category_id}>
+        <option value="">All categories</option>
+        {options.categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+      </SelectField>
+      <SelectField label="Type" name="type" required={false} defaultValue={filters.type}>
+        {Object.entries(typeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </SelectField>
+      <TextField label="Description" type="search" name="search" maxLength={100} defaultValue={filters.search} />
       <div className="flex flex-wrap items-center gap-x-4 sm:col-span-2 lg:col-span-4">
         <Button type="submit">Apply filters</Button>
         <a className={link} href={`${path}?month=${month}`}>Clear filters</a>
@@ -134,13 +114,13 @@ function Movement({ item }) {
           {archived && ' (archived account)'}
         </p>
         {!transfer && item.actual_date && item.actual_date !== item.expected_date && (
-          <p className="text-sm text-muted">Expected {displayDate(item.expected_date)}, completed {displayDate(item.actual_date)}</p>
+          <p className="text-sm text-muted">Expected {formatDate(item.expected_date)}, completed {formatDate(item.actual_date)}</p>
         )}
       </div>
       <div className="sm:text-end">
-        <p className="font-semibold tabular-nums">{sign}{brl.format(item.amount)}</p>
+        <p className="font-semibold tabular-nums">{sign}{formatBrl(item.amount)}</p>
         {item.direction && <p className="text-sm text-muted">{item.direction === 'in' ? 'Inflow' : 'Outflow'}</p>}
-        <p className="text-sm text-muted">{displayDate(item.date)} · {label}</p>
+        <p className="text-sm text-muted">{formatDate(item.date)} · {label}</p>
       </div>
     </li>
   );
@@ -152,7 +132,7 @@ function Movements({ movements, month, filters }) {
   return (
     <section className={panel} aria-labelledby="cash-flow-movements">
       <h2 id="cash-flow-movements" className="text-section font-semibold">Movements</h2>
-      <p className="mt-1 text-sm text-muted">Income {brl.format(movements.subtotals.income)} · Expenses {brl.format(movements.subtotals.expense)}</p>
+      <p className="mt-1 text-sm text-muted">Income {formatBrl(movements.subtotals.income)} · Expenses {formatBrl(movements.subtotals.expense)}</p>
       {movements.items.length > 0 ? (
         <ul className="mt-2 divide-y divide-divider">{movements.items.map((item) => <Movement key={`${item.kind}-${item.id}`} item={item} />)}</ul>
       ) : <p className="mt-3 text-muted">{movements.page === 1 ? 'No movements match this month and these filters.' : 'There are no movements on this page.'} <a className={link} href={`?month=${month}`}>Clear filters</a></p>}
@@ -167,9 +147,24 @@ function Movements({ movements, month, filters }) {
   );
 }
 
+function CashFlow({ view, month, filters }) {
+  const shown = view.summary.month ?? month;
+  return (
+    <div className="grid gap-6">
+      <nav aria-label="Month" className="flex flex-wrap items-center gap-x-4">
+        <a className={link} href={`?${filterQuery({ month: shiftMonth(shown, -1), ...filters })}`}>Previous month</a>
+        <h2 className="text-section font-semibold capitalize">{formatMonth(shown)}</h2>
+        <a className={link} href={`?${filterQuery({ month: shiftMonth(shown, 1), ...filters })}`}>Next month</a>
+        <a className={link} href={path}>Current month</a>
+      </nav>
+      <Filters filters={filters} month={shown} options={view.options} />
+      <Summary summary={view.summary} name={formatMonth(shown)} scope={view.options.accounts.find(({ id }) => String(id) === filters.account_id)?.name} />
+      <Movements movements={view.movements} month={shown} filters={filters} />
+    </div>
+  );
+}
+
 export default function CashFlowPage() {
-  const [view, setView] = useState({ status: 'loading' });
-  const [attempt, setAttempt] = useState(0);
   const params = new URLSearchParams(window.location.search);
   const requested = params.get('month');
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested ?? '') ? requested : undefined;
@@ -177,74 +172,28 @@ export default function CashFlowPage() {
   const filters = readFilters(params);
   const filterString = filterQuery(filters);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const stopWatching = watchSessionChanges(() => {
-      controller.abort();
-      setView({ status: 'session-changed' });
-    });
-    const monthQuery = `${month ? `month=${month}&` : ''}${filterString ? `${filterString}&` : ''}`;
-    const prepared = month ?? new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
-    loadProtectedResource('/api/accounts', controller.signal).then(async (session) => {
-      if (session.status !== 'ready') return session;
-      const result = await writeProtectedResource('/api/cash-flow/prepare', 'POST', { month: prepared }, session.sessionContext);
-      if (result.status) return result;
-      if (result.errors) throw new Error('Could not prepare the projection');
-      const categories = await loadProtectedResource('/api/categories', controller.signal);
-      if (categories.status !== 'ready') return categories;
-      return { ...session, options: { accounts: session.data, categories: categories.data } };
-    }).then((session) => {
-      if (session.status !== 'ready') return [session, session, session];
-      return Promise.all([
-        loadProtectedResource(`/api/cash-flow/summary?${monthQuery}`, controller.signal),
-        loadProtectedResource(`/api/cash-flow/movements?${monthQuery}page=${page}`, controller.signal),
-        session.options,
-      ]);
-    }).then(([summary, movements, options]) => {
-      if (controller.signal.aborted) return;
-      if (summary.status !== 'ready') setView(summary);
-      else if (movements.status !== 'ready') setView(movements);
-      else if (summary.sessionContext !== movements.sessionContext) setView({ status: 'session-changed' });
-      else setView({ status: 'ready', summary: summary.data, movements: movements.data, options });
-    }).catch(() => {
-      if (!controller.signal.aborted) setView({ status: 'error' });
-    });
-    return () => {
-      controller.abort();
-      stopWatching();
-    };
-  }, [attempt, month, page, filterString]);
+  const [view, , retry] = useProtectedPage(async (signal) => {
+    const session = await loadAll(['/api/accounts', '/api/categories'], signal);
+    if (session.status !== 'ready') return session;
 
-  if (view.status === 'signed-out') {
-    return <PublicLayout title="Cash flow"><p className="text-muted">Sign in to view your cash flow.</p><a className={link} href="/login">Sign in</a></PublicLayout>;
-  }
+    const query = `${month ? `month=${month}&` : ''}${filterString ? `${filterString}&` : ''}`;
+    const projection = await loadProjection({
+      month: month ?? businessMonth(),
+      sessionContext: session.sessionContext,
+      signal,
+      read: () => loadAll([`/api/cash-flow/summary?${query}`, `/api/cash-flow/movements?${query}page=${page}`], signal),
+    });
+    if (projection.status !== 'ready') return projection;
+    if (projection.sessionContext !== session.sessionContext) return { status: 'session-changed' };
 
-  const shown = view.summary?.month ?? month;
+    const [accounts, categories] = session.data;
+    const [summary, movements] = projection.data;
+    return { status: 'ready', summary, movements, options: { accounts, categories } };
+  }, [month, page, filterString]);
+
   return (
-    <AuthenticatedLayout title="Cash flow" navigation={financialNavigation(path)}>
-      {view.status === 'loading' && <p role="status" className="text-muted">Loading cash flow…</p>}
-      {view.status === 'unverified' && <p role="status" className="text-muted">A verified email is required to view cash flow.</p>}
-      {view.status === 'session-changed' && <SessionChangedFeedback />}
-      {['error', 'not-found'].includes(view.status) && <>
-        <FormFeedback error="We could not load cash flow." />
-        <div className="mt-4 flex flex-wrap items-center gap-x-4">
-          <Button variant="secondary" onClick={() => { setView({ status: 'loading' }); setAttempt((value) => value + 1); }}>Try again</Button>
-          <a className={link} href={path}>Clear filters and current month</a>
-        </div>
-      </>}
-      {view.status === 'ready' && (
-        <div className="grid gap-6">
-          <nav aria-label="Month" className="flex flex-wrap items-center gap-x-4">
-            <a className={link} href={`?${filterQuery({ month: shiftMonth(shown, -1), ...filters })}`}>Previous month</a>
-            <h2 className="text-section font-semibold capitalize">{monthName(shown)}</h2>
-            <a className={link} href={`?${filterQuery({ month: shiftMonth(shown, 1), ...filters })}`}>Next month</a>
-            <a className={link} href={path}>Current month</a>
-          </nav>
-          <Filters filters={filters} month={shown} options={view.options} />
-          <Summary summary={view.summary} name={monthName(shown)} scope={view.options.accounts.find(({ id }) => String(id) === filters.account_id)?.name} />
-          <Movements movements={view.movements} month={shown} filters={filters} />
-        </div>
-      )}
-    </AuthenticatedLayout>
+    <ProtectedPage view={view} onRetry={retry} title="Cash flow" subject="cash flow" navigation={financialNavigation(path)}>
+      <CashFlow view={view} month={month} filters={filters} />
+    </ProtectedPage>
   );
 }

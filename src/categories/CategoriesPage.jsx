@@ -1,67 +1,58 @@
-import { useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
-import Button from '../components/Button.jsx';
+import { useRef, useState } from 'react';
+import { apiRequest, isAccessStatus, loadOne, rateLimitMessage } from '../api/client.js';
+import { useGuardedAction, useProtectedPage } from '../api/hooks.js';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
-import SessionChangedFeedback from '../identity/SessionChangedFeedback.jsx';
-import { watchSessionChanges } from '../identity/session.js';
-import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
-import PublicLayout from '../layouts/PublicLayout.jsx';
+import ProtectedPage from '../components/ProtectedPage.jsx';
+import { link, panel } from '../components/styles.js';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 import CategoryForm from './CategoryForm.jsx';
-import { deleteCategory, loadCategories } from './categoriesApi.js';
 
 const navigation = financialNavigation('/categories');
-const linkStyle = 'font-semibold text-accent underline underline-offset-4';
+
+function failureMessage(result) {
+  if (result.status === 'rate-limited') return rateLimitMessage(result);
+  if (result.status === 'not-found') return 'This category is no longer available. Return to the list and refresh it.';
+  return result.errors?.category?.[0] ?? 'Deletion requires confirmation. Cancel and try again.';
+}
 
 function CategoryList({ categories, sessionContext, onDelete, onAccessChange }) {
-  const dialogRef = useRef(null);
-  const cancelRef = useRef(null);
   const headingRef = useRef(null);
   const [target, setTarget] = useState(null);
-  const [pending, setPending] = useState(false);
+  const [pending, run] = useGuardedAction();
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  function openDeleteDialog(category) {
-    // Commit the description before moving focus inside the dialog.
-    flushSync(() => {
-      setTarget(category);
-      setError('');
-      setSuccess('');
-    });
-    dialogRef.current.showModal();
-    cancelRef.current.focus();
+  function ask(next) {
+    setError('');
+    setSuccess('');
+    setTarget(next);
   }
 
-  async function confirmDeletion(event) {
-    event.preventDefault();
-    if (pending) return;
-
-    setPending(true);
-    setError('');
-    try {
-      const result = await deleteCategory(target.id, sessionContext);
-      if (!dialogRef.current) return;
-      if (result.status) {
-        dialogRef.current.close();
-        onAccessChange(result.status);
-      } else if (result.deleted) {
-        dialogRef.current.close();
-        headingRef.current.focus();
-        onDelete(target.id);
-        setSuccess('Category deleted.');
-      } else {
-        setError(result.message);
+  function confirmDeletion() {
+    void run(async () => {
+      setError('');
+      try {
+        const result = await apiRequest(`/api/categories/${target.id}`, { method: 'DELETE', body: { confirmed: true }, sessionContext });
+        if (!result.ok && isAccessStatus(result.status)) {
+          setTarget(null);
+          onAccessChange(result);
+        } else if (result.ok) {
+          setTarget(null);
+          requestAnimationFrame(() => headingRef.current?.focus());
+          onDelete(target.id);
+          setSuccess('Category deleted.');
+        } else {
+          setError(failureMessage(result));
+        }
+      } catch {
+        setError('We could not delete the category. Try again.');
       }
-    } catch {
-      setError('We could not delete the category. Try again.');
-    } finally {
-      setPending(false);
-    }
+    });
   }
 
   return (
-    <section aria-labelledby="category-list-title" className="min-w-0 self-start rounded-panel border border-divider bg-surface p-4 sm:p-6">
+    <section aria-labelledby="category-list-title" className={`min-w-0 self-start ${panel}`}>
       <h2 ref={headingRef} tabIndex={-1} id="category-list-title" className="mb-4 text-section font-semibold">Category list</h2>
       {categories.length === 0 ? (
         <p className="text-muted">No categories are available. Use the form to create one.</p>
@@ -81,12 +72,12 @@ function CategoryList({ categories, sessionContext, onDelete, onAccessChange }) 
                   {name}
                   {origin === 'custom' && (
                     <div className="flex flex-wrap items-center gap-x-3">
-                      <a className={`${linkStyle} inline-flex min-h-11 items-center`} aria-label={`Edit ${name}`} href={`/categories/${id}/edit`}>Edit</a>
+                      <a className={link} aria-label={`Edit ${name}`} href={`/categories/${id}/edit`}>Edit</a>
                       <button
                         type="button"
                         className="min-h-11 font-semibold text-danger underline underline-offset-4"
                         aria-label={`Delete ${name}`}
-                        onClick={() => openDeleteDialog({ id, name })}
+                        onClick={() => ask({ id, name })}
                       >
                         Delete
                       </button>
@@ -101,104 +92,44 @@ function CategoryList({ categories, sessionContext, onDelete, onAccessChange }) 
         </table>
       )}
       <FormFeedback success={success} />
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="delete-category-title"
-        aria-describedby="delete-category-description"
-        onCancel={(event) => { if (pending) event.preventDefault(); }}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-panel border border-divider bg-surface p-4 text-ink shadow-xl backdrop:bg-scrim/40 sm:p-6"
-      >
-        <h2 id="delete-category-title" className="text-section font-semibold">Delete category?</h2>
-        <p id="delete-category-description" className="mt-3 wrap-anywhere text-muted">
-          <strong className="text-ink">{target?.name}</strong> will be permanently deleted.
-        </p>
-        <form onSubmit={confirmDeletion} aria-busy={pending}>
-          <FormFeedback error={error} pending={pending ? 'Deleting category…' : undefined} />
-          <div className="mt-6 flex flex-wrap justify-end gap-3">
-            <Button ref={cancelRef} variant="secondary" disabled={pending} onClick={() => dialogRef.current.close()}>Cancel</Button>
-            <Button type="submit" variant="danger" aria-disabled={pending}>Delete category</Button>
-          </div>
-        </form>
-      </dialog>
+      <ConfirmDialog open={Boolean(target)} title="Delete category?" variant="danger" confirmLabel="Delete category"
+        pending={pending} pendingLabel="Deleting category…" error={error} onCancel={() => setTarget(null)} onConfirm={confirmDeletion}>
+        <strong className="text-ink">{target?.name}</strong> will be permanently deleted.
+      </ConfirmDialog>
     </section>
   );
 }
 
 export default function CategoriesPage({ categoryId }) {
-  const [view, setView] = useState({ status: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const stopWatching = watchSessionChanges(() => {
-      controller.abort();
-      setView({ status: 'session-changed' });
-    });
-
-    loadCategories(categoryId, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setView(result);
-    }).catch(() => {
-      if (!controller.signal.aborted) setView({ status: 'error' });
-    });
-    return () => {
-      controller.abort();
-      stopWatching();
-    };
-  }, [categoryId, attempt]);
-
-  function retry() {
-    setView({ status: 'loading' });
-    setAttempt((previous) => previous + 1);
-  }
-
-  if (view.status === 'signed-out') {
-    return (
-      <PublicLayout title="Categories">
-        <p className="text-muted">Sign in to manage your categories.</p>
-        <a className="mt-4 inline-block font-semibold text-accent underline" href="/login">Sign in</a>
-      </PublicLayout>
-    );
-  }
-
-  const backLink = categoryId && <a className={linkStyle} href="/categories">Back to categories</a>;
+  const [view, setView, retry] = useProtectedPage((signal) => loadOne(categoryId ? `/api/categories/${categoryId}` : '/api/categories', signal), [categoryId]);
+  const update = (change) => setView((current) => (current.status === 'ready' ? { ...current, data: change(current.data) } : current));
+  const blocked = ({ status, retryAfter }) => setView({ status, retryAfter });
 
   return (
-    <AuthenticatedLayout title={categoryId ? 'Edit category' : 'Categories'} navigation={navigation} action={backLink}>
-      {view.status === 'loading' && <p role="status" className="text-muted">{categoryId ? 'Loading category…' : 'Loading categories…'}</p>}
-      {view.status === 'error' && (
-        <>
-          <FormFeedback error={categoryId ? 'We could not load this category.' : 'We could not load your categories.'} />
-          <div className="mt-4"><Button variant="secondary" onClick={retry}>Try again</Button></div>
-        </>
-      )}
-      {view.status === 'unverified' && <p role="status" className="text-muted">A verified email address is required to manage categories.</p>}
-      {view.status === 'session-changed' && <SessionChangedFeedback />}
-      {view.status === 'not-found' && <FormFeedback error="This category could not be found." />}
-      {view.status === 'ready' && categoryId && (
+    <ProtectedPage
+      view={view}
+      onRetry={retry}
+      title={categoryId ? 'Edit category' : 'Categories'}
+      subject={categoryId ? 'this category' : 'your categories'}
+      notFound="This category could not be found."
+      navigation={navigation}
+      action={categoryId && <a className={link} href="/categories">Back to categories</a>}
+    >
+      {categoryId ? (
         <div className="max-w-md">
-          <CategoryForm
-            category={view.data}
-            sessionContext={view.sessionContext}
-            onSave={(category) => setView((current) => current.status === 'ready' ? { ...current, data: category } : current)}
-            onAccessChange={(status) => setView({ status })}
-          />
+          <CategoryForm category={view.data} sessionContext={view.sessionContext} onSave={(category) => update(() => category)} onAccessChange={blocked} />
         </div>
-      )}
-      {view.status === 'ready' && !categoryId && (
+      ) : (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:gap-6">
-          <CategoryForm
-            sessionContext={view.sessionContext}
-            onSave={(category) => setView((current) => current.status === 'ready' ? { ...current, data: [category, ...current.data] } : current)}
-            onAccessChange={(status) => setView({ status })}
-          />
+          <CategoryForm sessionContext={view.sessionContext} onSave={(category) => update((categories) => [category, ...categories])} onAccessChange={blocked} />
           <CategoryList
             categories={view.data}
             sessionContext={view.sessionContext}
-            onDelete={(id) => setView((current) => current.status === 'ready' ? { ...current, data: current.data.filter((category) => category.id !== id) } : current)}
-            onAccessChange={(status) => setView({ status })}
+            onDelete={(id) => update((categories) => categories.filter((category) => category.id !== id))}
+            onAccessChange={blocked}
           />
         </div>
       )}
-    </AuthenticatedLayout>
+    </ProtectedPage>
   );
 }

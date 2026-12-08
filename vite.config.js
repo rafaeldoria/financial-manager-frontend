@@ -7,6 +7,12 @@ const apiProxy = { target: apiProxyTarget, changeOrigin: false };
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  test: {
+    environment: 'jsdom',
+    globalSetup: ['./src/test/globalSetup.js'],
+    setupFiles: ['./src/test/setup.js'],
+    restoreMocks: true,
+  },
   server: {
     host: '0.0.0.0',
     port: 5173,
