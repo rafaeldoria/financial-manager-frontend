@@ -197,6 +197,26 @@ function ScheduleRecord({ mode, record, accounts, categories, context, onAccessC
   );
 }
 
+function SeriesList({ resource }) {
+  return (
+    <section className={panel} aria-label="Recurring series">
+      {resource.items.length === 0 ? <p className="text-muted">No recurring series on this page.</p> : (
+        <ul className="divide-y divide-divider">
+          {resource.items.map(record => <li className="py-2" key={record.id}>
+            <a className={`${link} wrap-anywhere`} href={`${path}/${record.id}`}>{record.description}</a>
+            <p className="text-sm text-muted">{types[record.type]} · {frequencies[record.frequency]} · {formatBrl(record.amount)}{record.cancelled ? ' · Cancelled' : ''}</p>
+          </li>)}
+        </ul>
+      )}
+      {(resource.page > 1 || resource.has_more) && <nav className="mt-3 flex flex-wrap items-center gap-3" aria-label="Series pages">
+        {resource.page > 1 && <a className={link} href={`?page=${resource.page - 1}`}>Previous page</a>}
+        <span>Page {resource.page}</span>
+        {resource.has_more && <a className={link} href={`?page=${resource.page + 1}`}>Next page</a>}
+      </nav>}
+    </section>
+  );
+}
+
 export default function SchedulesPage({ id, mode }) {
   const page = new URLSearchParams(window.location.search).get('page') || '1';
   const title = { list: 'Recurring entries', new: 'Create recurring series', detail: 'Recurring series', edit: 'Edit recurring series' }[mode];
@@ -218,21 +238,7 @@ export default function SchedulesPage({ id, mode }) {
   return (
     <ProtectedPage view={view} onRetry={retry} title={title} subject="recurring entries" notFound="This series could not be found." navigation={financialNavigation(path)} action={action}>
       {mode === 'list' ? (
-        <section className={panel} aria-label="Recurring series">
-          {view.resource.items.length === 0 ? <p className="text-muted">No recurring series on this page.</p> : (
-            <ul className="divide-y divide-divider">
-              {view.resource.items.map(record => <li className="py-2" key={record.id}>
-                <a className={`${link} wrap-anywhere`} href={`${path}/${record.id}`}>{record.description}</a>
-                <p className="text-sm text-muted">{types[record.type]} · {frequencies[record.frequency]} · {formatBrl(record.amount)}{record.cancelled ? ' · Cancelled' : ''}</p>
-              </li>)}
-            </ul>
-          )}
-          {(view.resource.page > 1 || view.resource.has_more) && <nav className="mt-3 flex flex-wrap items-center gap-3" aria-label="Series pages">
-            {view.resource.page > 1 && <a className={link} href={`?page=${view.resource.page - 1}`}>Previous page</a>}
-            <span>Page {view.resource.page}</span>
-            {view.resource.has_more && <a className={link} href={`?page=${view.resource.page + 1}`}>Next page</a>}
-          </nav>}
-        </section>
+        <SeriesList resource={view.resource} />
       ) : <ScheduleRecord mode={mode} record={view.resource} accounts={view.accounts} categories={view.categories} context={view.sessionContext}
         onAccessChange={({ status, retryAfter }) => setView({ status, retryAfter })} />}
     </ProtectedPage>
