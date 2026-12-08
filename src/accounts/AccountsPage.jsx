@@ -1,77 +1,67 @@
-import { useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
-import Button from '../components/Button.jsx';
+import { useRef, useState } from 'react';
+import { apiRequest, isAccessStatus, loadOne, rateLimitMessage } from '../api/client.js';
+import { useGuardedAction, useProtectedPage } from '../api/hooks.js';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
-import SessionChangedFeedback from '../identity/SessionChangedFeedback.jsx';
-import { watchSessionChanges } from '../identity/session.js';
-import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
-import PublicLayout from '../layouts/PublicLayout.jsx';
+import ProtectedPage from '../components/ProtectedPage.jsx';
+import { link, panel } from '../components/styles.js';
+import { formatBrl } from '../finance/format.js';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 import AccountForm from './AccountForm.jsx';
-import { changeAccountStatus, deleteAccount, loadAccounts } from './accountsApi.js';
 
 const navigation = financialNavigation('/accounts');
-const linkStyle = 'font-semibold text-accent underline underline-offset-4';
-const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+function failureMessage(result, action) {
+  if (result.status === 'rate-limited') return rateLimitMessage(result);
+  if (result.status === 'not-found') return 'This account is no longer available. Reload the page to refresh your accounts.';
+  return result.errors?.account?.[0] ?? `The account could not be ${action === 'delete' ? 'deleted' : `${action}d`}.`;
+}
 
 function AccountList({ accounts, sessionContext, onDelete, onUpdate, onAccessChange }) {
-  const dialogRef = useRef(null);
-  const cancelRef = useRef(null);
   const headingRef = useRef(null);
   const [target, setTarget] = useState(null);
-  const [pending, setPending] = useState(false);
+  const [pending, run] = useGuardedAction();
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  function ask(next) {
+    setError('');
+    setSuccess('');
+    setTarget(next);
+  }
 
   const action = target?.action ?? 'delete';
   const verb = { delete: 'Delete', archive: 'Archive', reactivate: 'Reactivate' }[action];
   const message = { delete: 'will be permanently deleted.', archive: 'will be archived and its history will be retained.', reactivate: 'will be available for new entries.' }[action];
 
-  function openDialog(account, action) {
-    // Commit the account name before the dialog moves focus and announces its description.
-    flushSync(() => {
-      setTarget({ ...account, action });
+  function confirmChange() {
+    void run(async () => {
       setError('');
-      setSuccess('');
-    });
-    dialogRef.current.showModal();
-    cancelRef.current.focus();
-  }
-
-  async function confirmChange(event) {
-    event.preventDefault();
-    if (pending) return;
-
-    setPending(true);
-    setError('');
-    try {
-      const result = action === 'delete' ? await deleteAccount(target.id, sessionContext) : await changeAccountStatus(target.id, action, sessionContext);
-      if (!dialogRef.current) return;
-      if (result.status) {
-        dialogRef.current.close();
-        onAccessChange(result.status);
-      } else if (result.deleted) {
-        dialogRef.current.close();
-        headingRef.current.focus();
-        onDelete(target.id);
-        setSuccess('Account deleted.');
-      } else if (result.account) {
-        dialogRef.current.close();
-        headingRef.current.focus();
-        onUpdate(result.account);
-        setSuccess(action === 'archive' ? 'Account archived.' : 'Account reactivated.');
-      } else {
-        setError(result.message);
+      try {
+        const path = `/api/accounts/${target.id}`;
+        const result = action === 'delete'
+          ? await apiRequest(path, { method: 'DELETE', sessionContext })
+          : await apiRequest(`${path}/${action}`, { method: 'POST', sessionContext });
+        if (!result.ok && isAccessStatus(result.status)) {
+          setTarget(null);
+          onAccessChange(result);
+        } else if (result.ok) {
+          setTarget(null);
+          requestAnimationFrame(() => headingRef.current?.focus());
+          if (action === 'delete') onDelete(target.id);
+          else onUpdate(result.data);
+          setSuccess({ delete: 'Account deleted.', archive: 'Account archived.', reactivate: 'Account reactivated.' }[action]);
+        } else {
+          setError(failureMessage(result, action));
+        }
+      } catch {
+        setError(`We could not ${action} the account. Try again.`);
       }
-    } catch {
-      setError(`We could not ${action} the account. Try again.`);
-    } finally {
-      setPending(false);
-    }
+    });
   }
 
   return (
-    <section aria-labelledby="account-list-title" className="min-w-0 self-start rounded-panel border border-divider bg-surface p-4 sm:p-6">
+    <section aria-labelledby="account-list-title" className={`min-w-0 self-start ${panel}`}>
       <h2 ref={headingRef} tabIndex={-1} id="account-list-title" className="mb-4 text-section font-semibold">Your accounts</h2>
       {accounts.length === 0 ? (
         <p className="text-muted">You have no accounts yet. Create an account to see its current balance here.</p>
@@ -90,133 +80,69 @@ function AccountList({ accounts, sessionContext, onDelete, onUpdate, onAccessCha
                   {name}
                   <p className="text-sm font-normal text-muted">{status === 'archived' ? 'Archived' : 'Active'}</p>
                   <div className="flex flex-wrap items-center gap-x-3">
-                    <a className={`${linkStyle} inline-flex min-h-11 items-center`} aria-label={`Edit ${name}`} href={`/accounts/${id}/edit`}>Edit</a>
+                    <a className={link} aria-label={`Edit ${name}`} href={`/accounts/${id}/edit`}>Edit</a>
                     <button
                       type="button"
                       className="min-h-11 font-semibold text-danger underline underline-offset-4"
                       aria-label={`Delete ${name}`}
-                      onClick={() => openDialog({ id, name }, 'delete')}
+                      onClick={() => ask({ id, name, action: 'delete' })}
                     >
                       Delete
                     </button>
                     {(can_archive || status === 'archived') && <button type="button"
-                      className={linkStyle + ' min-h-11'}
+                      className={link}
                       aria-label={`${status === 'archived' ? 'Reactivate' : 'Archive'} ${name}`}
-                      onClick={() => openDialog({ id, name }, status === 'archived' ? 'reactivate' : 'archive')}>
+                      onClick={() => ask({ id, name, action: status === 'archived' ? 'reactivate' : 'archive' })}>
                       {status === 'archived' ? 'Reactivate' : 'Archive'}
                     </button>}
                   </div>
                 </th>
-                <td className="py-3 text-end font-semibold whitespace-nowrap tabular-nums">{brl.format(current_balance)}</td>
+                <td className="py-3 text-end font-semibold whitespace-nowrap tabular-nums">{formatBrl(current_balance)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       <FormFeedback success={success} />
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="delete-account-title"
-        aria-describedby="delete-account-description"
-        onCancel={(event) => { if (pending) event.preventDefault(); }}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-panel border border-divider bg-surface p-4 text-ink shadow-xl backdrop:bg-scrim/40 sm:p-6"
-      >
-        <h2 id="delete-account-title" className="text-section font-semibold">{verb} account?</h2>
-        <p id="delete-account-description" className="mt-3 wrap-anywhere text-muted">
-          <strong className="text-ink">{target?.name}</strong> {message}
-        </p>
-        <form onSubmit={confirmChange}>
-          <FormFeedback error={error} pending={pending ? 'Updating accounts…' : undefined} />
-          <div className="mt-6 flex flex-wrap justify-end gap-3">
-            <Button ref={cancelRef} variant="secondary" disabled={pending} onClick={() => dialogRef.current.close()}>Cancel</Button>
-            <Button type="submit" variant={action === 'delete' ? 'danger' : 'primary'} disabled={pending}>
-              {verb} account
-            </Button>
-          </div>
-        </form>
-      </dialog>
+      <ConfirmDialog open={Boolean(target)} title={`${verb} account?`} variant={action === 'delete' ? 'danger' : 'primary'} confirmLabel={`${verb} account`}
+        pending={pending} pendingLabel="Updating accounts…" error={error} onCancel={() => setTarget(null)} onConfirm={confirmChange}>
+        <strong className="text-ink">{target?.name}</strong> {message}
+      </ConfirmDialog>
     </section>
   );
 }
 
 export default function AccountsPage({ accountId }) {
-  const [view, setView] = useState({ status: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const stopWatching = watchSessionChanges(() => {
-      controller.abort();
-      setView({ status: 'session-changed' });
-    });
-
-    loadAccounts(accountId, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setView(result);
-    }).catch(() => {
-      if (!controller.signal.aborted) setView({ status: 'error' });
-    });
-    return () => {
-      controller.abort();
-      stopWatching();
-    };
-  }, [accountId, attempt]);
-
-  function retry() {
-    setView({ status: 'loading' });
-    setAttempt((previous) => previous + 1);
-  }
-
-  if (view.status === 'signed-out') {
-    return (
-      <PublicLayout title="Accounts">
-        <p className="text-muted">Sign in to manage your accounts.</p>
-        <a className="mt-4 inline-block font-semibold text-accent underline" href="/login">Sign in</a>
-      </PublicLayout>
-    );
-  }
-
-  const backLink = accountId && <a className={linkStyle} href="/accounts">Back to accounts</a>;
+  const [view, setView, retry] = useProtectedPage((signal) => loadOne(accountId ? `/api/accounts/${accountId}` : '/api/accounts', signal), [accountId]);
+  const update = (change) => setView((current) => (current.status === 'ready' ? { ...current, data: change(current.data) } : current));
+  const blocked = ({ status, retryAfter }) => setView({ status, retryAfter });
 
   return (
-    <AuthenticatedLayout title={accountId ? 'Edit account' : 'Accounts'} navigation={navigation} action={backLink}>
-      {view.status === 'loading' && (
-        <p role="status" className="text-muted">{accountId ? 'Loading account…' : 'Loading your accounts…'}</p>
-      )}
-      {view.status === 'error' && (
-        <>
-          <FormFeedback error={accountId ? 'We could not load this account.' : 'We could not load your accounts.'} />
-          <div className="mt-4"><Button variant="secondary" onClick={retry}>Try again</Button></div>
-        </>
-      )}
-      {view.status === 'unverified' && <p role="status" className="text-muted">A verified email address is required to manage accounts.</p>}
-      {view.status === 'session-changed' && <SessionChangedFeedback />}
-      {view.status === 'not-found' && <FormFeedback error="This account could not be found." />}
-      {view.status === 'ready' && accountId && (
+    <ProtectedPage
+      view={view}
+      onRetry={retry}
+      title={accountId ? 'Edit account' : 'Accounts'}
+      subject={accountId ? 'this account' : 'your accounts'}
+      notFound="This account could not be found."
+      navigation={navigation}
+      action={accountId && <a className={link} href="/accounts">Back to accounts</a>}
+    >
+      {accountId ? (
         <div className="max-w-md">
-          <AccountForm
-            account={view.data}
-            sessionContext={view.sessionContext}
-            onSave={(account) => setView((current) => current.status === 'ready' ? { ...current, data: account } : current)}
-            onAccessChange={(status) => setView({ status })}
-          />
+          <AccountForm account={view.data} sessionContext={view.sessionContext} onSave={(account) => update(() => account)} onAccessChange={blocked} />
         </div>
-      )}
-      {view.status === 'ready' && !accountId && (
+      ) : (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:gap-6">
-          <AccountForm
-            sessionContext={view.sessionContext}
-            onSave={(account) => setView((current) => current.status === 'ready' ? { ...current, data: [account, ...current.data] } : current)}
-            onAccessChange={(status) => setView({ status })}
-          />
+          <AccountForm sessionContext={view.sessionContext} onSave={(account) => update((accounts) => [account, ...accounts])} onAccessChange={blocked} />
           <AccountList
             accounts={view.data}
             sessionContext={view.sessionContext}
-            onUpdate={(account) => setView((current) => current.status === 'ready' ? { ...current, data: current.data.map((item) => item.id === account.id ? account : item) } : current)}
-            onDelete={(id) => setView((current) => current.status === 'ready' ? { ...current, data: current.data.filter((account) => account.id !== id) } : current)}
-            onAccessChange={(status) => setView({ status })}
+            onUpdate={(account) => update((accounts) => accounts.map((item) => (item.id === account.id ? account : item)))}
+            onDelete={(id) => update((accounts) => accounts.filter((account) => account.id !== id))}
+            onAccessChange={blocked}
           />
         </div>
       )}
-    </AuthenticatedLayout>
+    </ProtectedPage>
   );
 }

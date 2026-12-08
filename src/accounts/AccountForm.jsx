@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import { apiRequest, formFailure, isPageStatus } from '../api/client.js';
+import { useGuardedAction } from '../api/hooks.js';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
+import { panel } from '../components/styles.js';
 import TextField from '../components/TextField.jsx';
 import { toApiAmount } from '../finance/amount.js';
-import { saveAccount } from './accountsApi.js';
 
 export default function AccountForm({ account, sessionContext, onSave, onAccessChange }) {
   const formRef = useRef(null);
   const focusAfterSubmit = useRef(false);
   const [name, setName] = useState(account?.name ?? '');
   const [openingBalance, setOpeningBalance] = useState(account?.opening_balance.replace('.', ',') ?? '');
-  const [pending, setPending] = useState(false);
+  const [pending, run] = useGuardedAction();
   const [feedback, setFeedback] = useState({});
 
   const amount = toApiAmount(openingBalance);
@@ -46,40 +48,39 @@ export default function AccountForm({ account, sessionContext, onSave, onAccessC
     });
   }
 
-  async function submit(event) {
+  function submit(event) {
     event.preventDefault();
-    if (pending || !hasChanges) return;
+    if (!hasChanges) return;
 
     const fields = {};
     if (!account || accountName !== account.name) fields.name = accountName;
     if (!account || (openingBalanceEditable && amount !== account.opening_balance)) fields.opening_balance = amount;
 
-    setPending(true);
-    setFeedback({});
+    void run(async () => {
+      setFeedback({});
+      try {
+        const path = account ? `/api/accounts/${account.id}` : '/api/accounts';
+        const result = await apiRequest(path, { method: account ? 'PATCH' : 'POST', body: fields, sessionContext });
+        focusAfterSubmit.current = result.ok || result.status === 'invalid';
 
-    try {
-      const result = await saveAccount(fields, account?.id, sessionContext);
-      focusAfterSubmit.current = Boolean(result.errors || result.account);
-
-      if (result.status) {
-        onAccessChange(result.status);
-      } else if (result.account) {
-        onSave(result.account);
-        setName(account ? result.account.name : '');
-        setOpeningBalance(account ? result.account.opening_balance.replace('.', ',') : '');
-        setFeedback({ success: account ? 'Account updated.' : 'Account created.' });
-      } else {
-        setFeedback(result);
+        if (result.ok) {
+          onSave(result.data);
+          setName(account ? result.data.name : '');
+          setOpeningBalance(account ? result.data.opening_balance.replace('.', ',') : '');
+          setFeedback({ success: account ? 'Account updated.' : 'Account created.' });
+        } else if (isPageStatus(result.status)) {
+          onAccessChange(result);
+        } else {
+          setFeedback(formFailure(result));
+        }
+      } catch {
+        setFeedback({ message: account ? 'We could not save your changes. Try again.' : 'We could not create the account. Try again.' });
       }
-    } catch {
-      setFeedback({ message: account ? 'We could not save your changes. Try again.' : 'We could not create the account. Try again.' });
-    } finally {
-      setPending(false);
-    }
+    });
   }
 
   return (
-    <section aria-labelledby="account-form-title" className="min-w-0 self-start rounded-panel border border-divider bg-surface p-4 sm:p-6">
+    <section aria-labelledby="account-form-title" className={`min-w-0 self-start ${panel}`}>
       <h2 id="account-form-title" className="mb-4 text-section font-semibold">{account ? 'Account details' : 'Create an account'}</h2>
       <form ref={formRef} onSubmit={submit} aria-busy={pending}>
         <fieldset disabled={pending} className="grid min-w-0 gap-4">
