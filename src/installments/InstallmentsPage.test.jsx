@@ -34,6 +34,16 @@ describe('creating an installment purchase', () => {
     expect(body.submission_id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it('sends the card flag and purchase date for a card purchase', async () => {
+    const { api, location, user } = await openNew({ 'POST /api/installments': created(plan) });
+    await user.click(screen.getByRole('checkbox', { name: /Credit card purchase/ }));
+    await user.type(screen.getByLabelText('Purchase date'), '2026-12-01');
+    await user.click(screen.getByRole('button', { name: 'Create purchase' }));
+
+    await waitFor(() => expect(location.assign).toHaveBeenCalled());
+    expect(api.sent('POST /api/installments')[0].body).toMatchObject({ is_credit_card: true, purchase_date: '2026-12-01' });
+  });
+
   it('sends a double click once', async () => {
     let release;
     const gate = new Promise((done) => { release = done; });

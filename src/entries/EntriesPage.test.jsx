@@ -189,6 +189,30 @@ describe('recording an entry', () => {
     expect(body.submission_id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it('sends the card flag with its purchase date, and nothing for an ordinary expense', async () => {
+    const { api, location, user } = await openNew(expenses, { 'POST /api/expenses': created({ id: 9 }) });
+    await fill(user, '11');
+    await user.click(screen.getByRole('button', { name: 'Record expense' }));
+    await waitFor(() => expect(location.assign).toHaveBeenCalled());
+    expect(api.sent('POST /api/expenses')[0].body).toMatchObject({ is_credit_card: false });
+    expect(api.sent('POST /api/expenses')[0].body.purchase_date).toBeUndefined();
+  });
+
+  it('requires a purchase date for a card purchase and sends it', async () => {
+    const { api, location, user } = await openNew(expenses, { 'POST /api/expenses': created({ id: 9 }) });
+    await fill(user, '11');
+    await user.click(screen.getByRole('checkbox', { name: /Credit card purchase/ }));
+    await user.type(screen.getByLabelText('Purchase date'), '2026-11-20');
+    await user.click(screen.getByRole('button', { name: 'Record expense' }));
+    await waitFor(() => expect(location.assign).toHaveBeenCalled());
+    expect(api.sent('POST /api/expenses')[0].body).toMatchObject({ is_credit_card: true, purchase_date: '2026-11-20' });
+  });
+
+  it('offers no card fields for income', async () => {
+    await openNew(income, {});
+    expect(screen.queryByRole('checkbox', { name: /Credit card purchase/ })).toBeNull();
+  });
+
   it('retries with the same submission id after the connection failed', async () => {
     const { api, location, user } = await openNew(income, { 'POST /api/income': [new TypeError('Failed to fetch'), created({ id: 9 })] });
     await fill(user, '10');

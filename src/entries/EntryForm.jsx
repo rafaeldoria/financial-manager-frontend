@@ -7,6 +7,8 @@ import NegativeBalances from '../components/NegativeBalances.jsx';
 import SelectField from '../components/SelectField.jsx';
 import { panel } from '../components/styles.js';
 import TextField from '../components/TextField.jsx';
+import CardPurchaseFields from './CardPurchaseFields.jsx';
+import { cardPurchaseBody } from './cardPurchaseBody.js';
 import { toApiAmount } from '../finance/amount.js';
 
 export default function EntryForm({ options, entry, accounts, categories, sessionContext, onAccessChange }) {
@@ -25,8 +27,8 @@ export default function EntryForm({ options, entry, accounts, categories, sessio
 
   function onSubmit(event) {
     event.preventDefault();
-    const body = Object.fromEntries(new FormData(event.currentTarget));
-    body.amount = toApiAmount(body.amount);
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    const body = { ...data, amount: toApiAmount(data.amount), ...(type === 'expense' ? cardPurchaseBody(data) : {}) };
     submit({ path: entry ? `/api${path}/${entry.id}` : `/api${path}`, method: entry ? 'PATCH' : 'POST', body, idempotent: !entry });
   }
 
@@ -47,6 +49,7 @@ export default function EntryForm({ options, entry, accounts, categories, sessio
             <option value="" disabled>Select a category</option>
             {Object.values(categories).map(({ id, name: categoryName }) => <option key={id} value={id}>{categoryName}</option>)}
           </SelectField>
+          {type === 'expense' && <CardPurchaseFields entry={entry} errors={feedback.errors} />}
           <TextField label={`Expected ${dateKind} date`} name="expected_date" type="date" defaultValue={entry?.expected_date} required error={error('expected_date')} />
           <SelectField label="Status" name="status" value={status} onChange={(event) => setStatus(event.target.value)} error={error('status')}>
             <option value="pending">Pending</option>

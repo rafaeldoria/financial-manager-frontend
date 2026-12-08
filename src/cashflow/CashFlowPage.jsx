@@ -1,6 +1,8 @@
-import { loadAll } from '../api/client.js';
+import BulkPayment from './BulkPayment.jsx';
+import { apiRequest, failedView, isPageStatus, loadAll } from '../api/client.js';
 import { useProtectedPage } from '../api/hooks.js';
 import { loadProjection } from '../api/projection.js';
+import SwitchField from '../components/SwitchField.jsx';
 import Button from '../components/Button.jsx';
 import ProtectedPage from '../components/ProtectedPage.jsx';
 import SelectField from '../components/SelectField.jsx';
@@ -44,7 +46,15 @@ function readFilters(params) {
     category_id: id('category_id'),
     type: Object.hasOwn(typeLabels, type) ? type : 'all',
     search: (params.get('search') ?? '').slice(0, 100),
+    credit_card: params.get('credit_card') === '1' ? '1' : '',
   };
+}
+
+/** The bulk payment preview is read only for one account with the card filter on and a type that includes expenses. */
+function bulkPath(month, filters) {
+  if (!filters.account_id || !filters.credit_card || !['all', 'expense'].includes(filters.type)) return null;
+  const { account_id, category_id, search } = filters;
+  return `/api/cash-flow/bulk-payment?${filterQuery({ month: month ?? businessMonth(), account_id, category_id, search })}`;
 }
 
 function Filters({ filters, month, options }) {
@@ -64,6 +74,7 @@ function Filters({ filters, month, options }) {
         {Object.entries(typeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </SelectField>
       <TextField label="Description" type="search" name="search" maxLength={100} defaultValue={filters.search} />
+      <div className="sm:col-span-2 lg:col-span-4"><SwitchField label="Credit card only" name="credit_card" value="1" defaultChecked={filters.credit_card === '1'} /></div>
       <div className="flex flex-wrap items-center gap-x-4 sm:col-span-2 lg:col-span-4">
         <Button type="submit">Apply filters</Button>
         <a className={link} href={`${path}?month=${month}`}>Clear filters</a>
@@ -111,6 +122,7 @@ function Movement({ item }) {
         <p className="font-semibold wrap-anywhere">{title}</p>
         <p className="text-sm text-muted wrap-anywhere">
           {transfer ? 'Transfer' : `${item.kind === 'income' ? 'Income' : 'Expense'} · ${item.category_name} · ${item.account?.name}`}
+          {item.is_credit_card && ' · Credit card'}
           {archived && ' (archived account)'}
         </p>
         {!transfer && item.actual_date && item.actual_date !== item.expected_date && (
@@ -126,12 +138,15 @@ function Movement({ item }) {
   );
 }
 
-function Movements({ movements, month, filters }) {
+function Movements({ movements, month, filters, bulk, account, sessionContext, onAccessChange }) {
   const query = (page) => `?${filterQuery({ month, ...filters, page })}`;
 
   return (
     <section className={panel} aria-labelledby="cash-flow-movements">
-      <h2 id="cash-flow-movements" className="text-section font-semibold">Movements</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="cash-flow-movements" className="text-section font-semibold">Movements</h2>
+        {bulk?.groups.length > 0 && <BulkPayment bulk={bulk} account={account} month={month} filters={filters} sessionContext={sessionContext} onAccessChange={onAccessChange} />}
+      </div>
       <p className="mt-1 text-sm text-muted">Income {formatBrl(movements.subtotals.income)} · Expenses {formatBrl(movements.subtotals.expense)}</p>
       {movements.items.length > 0 ? (
         <ul className="mt-2 divide-y divide-divider">{movements.items.map((item) => <Movement key={`${item.kind}-${item.id}`} item={item} />)}</ul>
@@ -147,7 +162,8 @@ function Movements({ movements, month, filters }) {
   );
 }
 
-function CashFlow({ view, month, filters }) {
+function CashFlow({ view, month, filters, onAccessChange }) {
+  const account = view.options.accounts.find(({ id }) => String(id) === filters.account_id);
   const shown = view.summary.month ?? month;
   return (
     <div className="grid gap-6">
@@ -158,8 +174,8 @@ function CashFlow({ view, month, filters }) {
         <a className={link} href={path}>Current month</a>
       </nav>
       <Filters filters={filters} month={shown} options={view.options} />
-      <Summary summary={view.summary} name={formatMonth(shown)} scope={view.options.accounts.find(({ id }) => String(id) === filters.account_id)?.name} />
-      <Movements movements={view.movements} month={shown} filters={filters} />
+      <Summary summary={view.summary} name={formatMonth(shown)} scope={account?.name} />
+      <Movements movements={view.movements} month={shown} filters={filters} bulk={view.bulk} account={account} sessionContext={view.sessionContext} onAccessChange={onAccessChange} />
     </div>
   );
 }
@@ -172,28 +188,35 @@ export default function CashFlowPage() {
   const filters = readFilters(params);
   const filterString = filterQuery(filters);
 
-  const [view, , retry] = useProtectedPage(async (signal) => {
+  const [view, setView, retry] = useProtectedPage(async (signal) => {
     const session = await loadAll(['/api/accounts', '/api/categories'], signal);
     if (session.status !== 'ready') return session;
 
+    const { credit_card: _card, ...balanceFilters } = filters;
+    const summaryQuery = `${month ? `month=${month}&` : ''}${filterQuery(balanceFilters) ? `${filterQuery(balanceFilters)}&` : ''}`;
     const query = `${month ? `month=${month}&` : ''}${filterString ? `${filterString}&` : ''}`;
     const projection = await loadProjection({
       month: month ?? businessMonth(),
       sessionContext: session.sessionContext,
       signal,
-      read: () => loadAll([`/api/cash-flow/summary?${query}`, `/api/cash-flow/movements?${query}page=${page}`], signal),
+      read: () => loadAll([`/api/cash-flow/summary?${summaryQuery}`, `/api/cash-flow/movements?${query}page=${page}`], signal),
     });
     if (projection.status !== 'ready') return projection;
     if (projection.sessionContext !== session.sessionContext) return { status: 'session-changed' };
 
     const [accounts, categories] = session.data;
     const [summary, movements] = projection.data;
-    return { status: 'ready', summary, movements, options: { accounts, categories } };
+    // The preview only adds a button, so a failed read must not fail the page.
+    const path = bulkPath(month, filters);
+    const preview = path ? await apiRequest(path, { signal }).catch(() => null) : null;
+    if (preview && !preview.ok && (isPageStatus(preview.status) || preview.status === 'rate-limited')) return failedView(preview);
+    const bulk = preview?.ok && preview.sessionContext === session.sessionContext ? preview.data : null;
+    return { status: 'ready', sessionContext: session.sessionContext, summary, movements, bulk, options: { accounts, categories } };
   }, [month, page, filterString]);
 
   return (
     <ProtectedPage view={view} onRetry={retry} title="Cash flow" subject="cash flow" navigation={financialNavigation(path)}>
-      <CashFlow view={view} month={month} filters={filters} />
+      <CashFlow view={view} month={month} filters={filters} onAccessChange={({ status, retryAfter }) => setView({ status, retryAfter })} />
     </ProtectedPage>
   );
 }
