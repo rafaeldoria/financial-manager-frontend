@@ -138,3 +138,23 @@ describe('changing a recurring series', () => {
     expect(api.sent('POST /api/recurrences/8/occurrences')[0].body.through).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+describe('listing recurring series', () => {
+  it('shows loading first, then each series, and the next page link', async () => {
+    const series = { id: 8, type: 'expense', description: 'Gym', amount: '50.00', account_id: 1, category_id: 11, frequency: 'monthly', start_date: '2026-01-05', end_date: null };
+    fakeApi({ ...baseReads, 'GET /api/recurrences': ok({ items: [series], page: 1, has_more: true }) });
+    stubLocation('http://localhost/recurrences');
+    render(<SchedulesPage mode="list" />);
+
+    expect(screen.getByRole('status').textContent).toMatch(/Loading/);
+    expect((await screen.findByRole('link', { name: /Gym/ })).getAttribute('href')).toBe('/recurrences/8');
+    expect(screen.getByRole('link', { name: 'Next page' }).getAttribute('href')).toBe('?page=2');
+  });
+
+  it('says so when there are no series', async () => {
+    fakeApi({ ...baseReads, 'GET /api/recurrences': ok({ items: [], page: 1, has_more: false }) });
+    stubLocation('http://localhost/recurrences');
+    render(<SchedulesPage mode="list" />);
+    expect(await screen.findByText('No recurring series on this page.')).toBeTruthy();
+  });
+});

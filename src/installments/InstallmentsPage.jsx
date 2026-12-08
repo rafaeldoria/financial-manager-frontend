@@ -201,6 +201,26 @@ function CreatePurchase({ accounts, categories, sessionContext, onAccessChange }
   );
 }
 
+function PurchaseList({ resource }) {
+  return (
+    <section className={panel} aria-label="Installment purchases">
+      {resource.items.length === 0 ? <p className="text-muted">No installment purchases on this page.</p> : (
+        <ul className="divide-y divide-divider">
+          {resource.items.map(plan => <li className="py-2" key={plan.id}>
+            <a className={`${link} wrap-anywhere`} href={`${path}/${plan.id}`}>{plan.description}</a>
+            <p className="text-sm text-muted tabular-nums">{formatBrl(plan.total_amount)} · {plan.installment_count}x</p>
+          </li>)}
+        </ul>
+      )}
+      {(resource.page > 1 || resource.has_more) && <nav className="mt-3 flex flex-wrap items-center gap-3" aria-label="Purchase pages">
+        {resource.page > 1 && <a className={link} href={`?page=${resource.page - 1}`}>Previous page</a>}
+        <span>Page {resource.page}</span>
+        {resource.has_more && <a className={link} href={`?page=${resource.page + 1}`}>Next page</a>}
+      </nav>}
+    </section>
+  );
+}
+
 export default function InstallmentsPage({ id, mode }) {
   const page = new URLSearchParams(window.location.search).get('page') || '1';
   const title = { list: 'Installment purchases', new: 'Create installment purchase', detail: 'Installment purchase' }[mode];
@@ -221,21 +241,7 @@ export default function InstallmentsPage({ id, mode }) {
   return (
     <ProtectedPage view={view} onRetry={retry} title={title} subject="installments" notFound="This purchase could not be found." navigation={financialNavigation(path)} action={action}>
       {mode === 'list' ? (
-        <section className={panel} aria-label="Installment purchases">
-          {view.resource.items.length === 0 ? <p className="text-muted">No installment purchases on this page.</p> : (
-            <ul className="divide-y divide-divider">
-              {view.resource.items.map(plan => <li className="py-2" key={plan.id}>
-                <a className={`${link} wrap-anywhere`} href={`${path}/${plan.id}`}>{plan.description}</a>
-                <p className="text-sm text-muted tabular-nums">{formatBrl(plan.total_amount)} · {plan.installment_count}x</p>
-              </li>)}
-            </ul>
-          )}
-          {(view.resource.page > 1 || view.resource.has_more) && <nav className="mt-3 flex flex-wrap items-center gap-3" aria-label="Purchase pages">
-            {view.resource.page > 1 && <a className={link} href={`?page=${view.resource.page - 1}`}>Previous page</a>}
-            <span>Page {view.resource.page}</span>
-            {view.resource.has_more && <a className={link} href={`?page=${view.resource.page + 1}`}>Next page</a>}
-          </nav>}
-        </section>
+        <PurchaseList resource={view.resource} />
       ) : mode === 'new' ? (
         <CreatePurchase accounts={view.accounts} categories={view.categories} sessionContext={view.sessionContext} onAccessChange={blocked} />
       ) : <PlanDetail plan={view.resource} accounts={view.accounts} categories={view.categories} context={view.sessionContext} onAccessChange={blocked} />}

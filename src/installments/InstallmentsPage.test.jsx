@@ -86,3 +86,23 @@ describe('an installment purchase', () => {
     expect(screen.getByText(/R\$\s*33,34/)).toBeTruthy();
   });
 });
+
+describe('listing installment purchases', () => {
+  it('shows loading first, then each purchase with its total and count, and the next page link', async () => {
+    fakeApi({ ...baseReads, 'GET /api/installments': ok({ items: [plan], page: 1, has_more: true }) });
+    stubLocation('http://localhost/installments');
+    render(<InstallmentsPage mode="list" />);
+
+    expect(screen.getByRole('status').textContent).toMatch(/Loading/);
+    expect((await screen.findByRole('link', { name: 'Phone' })).getAttribute('href')).toBe('/installments/5');
+    expect(screen.getByText(/R\$\s*100,00 · 3x/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Next page' }).getAttribute('href')).toBe('?page=2');
+  });
+
+  it('says so when there are no purchases', async () => {
+    fakeApi({ ...baseReads, 'GET /api/installments': ok({ items: [], page: 1, has_more: false }) });
+    stubLocation('http://localhost/installments');
+    render(<InstallmentsPage mode="list" />);
+    expect(await screen.findByText('No installment purchases on this page.')).toBeTruthy();
+  });
+});
