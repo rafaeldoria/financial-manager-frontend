@@ -24,7 +24,7 @@ describe('signing in', () => {
   it('confirms the session and opens the dashboard', async () => {
     // The server answers /api/user with the user only once the login request has set the session cookie.
     const { location, user } = await openLogin({
-      'GET /api/user': [{ status: 401 }, { status: 200, body: { email: 'ana@example.test' } }],
+      'GET /api/user': [{ status: 401 }, { status: 200, body: { email: 'ana@example.test', email_verified: true } }],
       'POST /api/login': { status: 204 },
     });
 
@@ -68,8 +68,14 @@ describe('signing in', () => {
     expect(api.sent('POST /api/login')).toHaveLength(1);
   });
 
+  it('offers password recovery', async () => {
+    await openLogin({});
+
+    expect(screen.getByRole('link', { name: 'Forgot password?' }).getAttribute('href')).toBe('/forgot-password');
+  });
+
   it('shows the signed-in user instead of the form', async () => {
-    fakeApi({ 'GET /api/user': { status: 200, body: { email: 'ana@example.test' } } });
+    fakeApi({ 'GET /api/user': { status: 200, body: { email: 'ana@example.test', email_verified: true } } });
     stubLocation('http://localhost/login');
     render(<LoginPage />);
 
@@ -78,9 +84,39 @@ describe('signing in', () => {
   });
 });
 
+describe('an unverified account', () => {
+  it('is sent to the verification notice after signing in', async () => {
+    const { location, user } = await openLogin({
+      'GET /api/user': [{ status: 401 }, { status: 200, body: { email: 'ana@example.test', email_verified: false } }],
+      'POST /api/login': { status: 204 },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/verify-email'));
+  });
+
+  it('is sent to the notice instead of the account page when already signed in', async () => {
+    fakeApi({ 'GET /api/user': { status: 200, body: { email: 'ana@example.test', email_verified: false } } });
+    const location = stubLocation('http://localhost/login');
+    render(<LoginPage />);
+
+    await waitFor(() => expect(location.replace).toHaveBeenCalledWith('/verify-email'));
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('is sent to the notice from the start page', async () => {
+    fakeApi({ 'GET /api/user': { status: 200, body: { email: 'ana@example.test', email_verified: false } } });
+    const location = stubLocation('http://localhost/');
+    render(<HomePage />);
+
+    await waitFor(() => expect(location.replace).toHaveBeenCalledWith('/verify-email'));
+  });
+});
+
 describe('the start page', () => {
   it('sends a signed-in user to the dashboard', async () => {
-    fakeApi({ 'GET /api/user': { status: 200, body: { email: 'ana@example.test' } } });
+    fakeApi({ 'GET /api/user': { status: 200, body: { email: 'ana@example.test', email_verified: true } } });
     const location = stubLocation('http://localhost/');
     render(<HomePage />);
 

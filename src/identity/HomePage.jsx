@@ -11,7 +11,7 @@ export default function HomePage() {
   useEffect(() => {
     const controller = new AbortController();
     getCurrentUser(controller.signal).then((user) => {
-      window.location.replace(user ? '/dashboard' : '/login');
+      window.location.replace(user ? (user.email_verified ? '/dashboard' : '/verify-email') : '/login');
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true);
     });

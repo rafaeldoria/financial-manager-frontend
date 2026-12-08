@@ -20,8 +20,12 @@ export function resolveRoute(pathname, { development = false } = {}) {
   if (pathname === '/') return { name: 'home', props: {} };
   if (pathname === '/login') return { name: 'login', props: {} };
   if (pathname === '/register') return { name: 'register', props: {} };
+  if (pathname === '/verify-email') return { name: 'verify-email', props: {} };
+  if (pathname === '/forgot-password') return { name: 'forgot-password', props: {} };
   if (pathname === '/dashboard') return { name: 'dashboard', props: {} };
   if (pathname === '/cash-flow') return { name: 'cash-flow', props: {} };
+  const reset = /^\/reset-password\/([A-Za-z0-9_-]+)$/.exec(pathname);
+  if (reset) return { name: 'reset-password', props: { token: reset[1] } };
   if (development && pathname === '/foundation') return { name: 'foundation', props: {} };
 
   for (const kind of Object.keys(entryOptions)) {

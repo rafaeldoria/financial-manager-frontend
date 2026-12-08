@@ -10,6 +10,11 @@ const show = (view, props = {}) => {
 };
 
 describe('ProtectedPage', () => {
+  it('sends an unverified user to the verification notice', () => {
+    show({ status: 'unverified' });
+    expect(screen.getByRole('link', { name: 'Verify your email' }).getAttribute('href')).toBe('/verify-email');
+  });
+
   it('shows the content only when the data is ready', () => {
     show({ status: 'ready' });
     expect(screen.getByText('Page content')).toBeTruthy();

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Button from '../components/Button.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
+import SignOutButton from '../identity/SignOutButton.jsx';
 import Brand from './Brand.jsx';
 import SkipLink from './SkipLink.jsx';
 
@@ -82,6 +83,7 @@ export default function AuthenticatedLayout({ navigation, title, action, headerC
           </div>
           <div className="ms-auto flex flex-wrap items-center justify-end gap-3">
             {headerContent}
+            <SignOutButton />
             <ThemeToggle />
           </div>
         </header>
