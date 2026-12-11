@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://fm-api.it-rod.com/api/:path*"
+    },
+    {
+      "source": "/sanctum/csrf-cookie",
+      "destination": "https://fm-api.it-rod.com/sanctum/csrf-cookie"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
