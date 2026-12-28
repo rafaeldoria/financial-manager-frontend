@@ -49,6 +49,10 @@ Run `npm ci` and `npm run dev`, then open <http://localhost:5173/foundation>. Th
 
 The preview is available on the Vite development server. It uses local examples and requires no running backend or account.
 
+## Account
+
+The **Account** menu item opens `/account`: the signed-in email and the optional profile form (`GET` and `PATCH /api/profile`, see the [backend contract](../backend/README.md#profile)). Only changed fields are sent, and an emptied field is sent as `null`. A signed-in user who opens `/login` is sent to `/account`.
+
 ## Registration
 
 With the Laravel backend running and its migrations applied, open <http://localhost:5173/register>. Vite proxies both `/sanctum/csrf-cookie` and `/api/register` to Laravel on the same browser origin.

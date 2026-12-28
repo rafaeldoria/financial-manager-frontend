@@ -3,18 +3,13 @@ import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
 import PasswordField from '../components/PasswordField.jsx';
 import TextField from '../components/TextField.jsx';
-import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
 import PublicLayout from '../layouts/PublicLayout.jsx';
-import { financialNavigation } from '../layouts/financialNavigation.js';
 import SessionCheckFailure from './SessionCheckFailure.jsx';
 import { getCurrentUser, logIn, watchSessionChanges } from './session.js';
 import { useSessionCheck } from './useSessionCheck.js';
 
-const navigation = financialNavigation('/login');
-
 export default function LoginPage() {
   const formRef = useRef(null);
-  const signedInHere = useRef(false);
   const { user, failure } = useSessionCheck();
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState({});
@@ -27,12 +22,9 @@ export default function LoginPage() {
     }
   }, [pending, feedback]);
 
+  // A visitor who is already signed in has nothing to do here.
   useEffect(() => {
-    if (user && !user.email_verified) window.location.replace('/verify-email');
-  }, [user]);
-
-  useEffect(() => {
-    if (user && signedInHere.current) document.getElementById('main-content')?.focus();
+    if (user) window.location.replace(user.email_verified ? '/account' : '/verify-email');
   }, [user]);
 
   async function submit(event) {
@@ -53,23 +45,12 @@ export default function LoginPage() {
       const currentUser = await getCurrentUser();
       if (!currentUser) throw new Error('Login did not establish a session');
 
-      signedInHere.current = true;
       window.location.assign(currentUser.email_verified ? '/dashboard' : '/verify-email');
     } catch {
       setFeedback({ message: 'We could not sign you in. Try again.' });
     } finally {
       setPending(false);
     }
-  }
-
-  if (user?.email_verified) {
-    return (
-      <AuthenticatedLayout title="Account" navigation={navigation}>
-        <p className="wrap-anywhere text-muted">
-          Signed in as <strong className="font-semibold text-ink">{user.email}</strong>
-        </p>
-      </AuthenticatedLayout>
-    );
   }
 
   const footer = (
@@ -105,6 +86,7 @@ export default function LoginPage() {
       )}
       <FormFeedback error={feedback.message} pending={pending ? 'Signing you in.' : undefined} />
       {user === undefined && !failure && <p role="status" className="text-muted">Checking your session…</p>}
+      {user && <p role="status" className="text-muted">Opening your account…</p>}
       {failure && <SessionCheckFailure failure={failure} />}
     </PublicLayout>
   );

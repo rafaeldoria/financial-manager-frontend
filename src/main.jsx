@@ -12,6 +12,7 @@ const pages = {
   'reset-password': lazy(() => import('./identity/ResetPasswordPage.jsx')),
   dashboard: lazy(() => import('./dashboard/DashboardPage.jsx')),
   'cash-flow': lazy(() => import('./cashflow/CashFlowPage.jsx')),
+  profile: lazy(() => import('./identity/ProfilePage.jsx')),
   accounts: lazy(() => import('./accounts/AccountsPage.jsx')),
   categories: lazy(() => import('./categories/CategoriesPage.jsx')),
   entries: lazy(() => import('./entries/EntriesPage.jsx')),

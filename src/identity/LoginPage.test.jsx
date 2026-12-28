@@ -74,12 +74,13 @@ describe('signing in', () => {
     expect(screen.getByRole('link', { name: 'Forgot password?' }).getAttribute('href')).toBe('/forgot-password');
   });
 
-  it('shows the signed-in user instead of the form', async () => {
+  // PROFILE-001 (D15): the Account page moved to /account.
+  it('sends a signed-in user to the account page instead of showing the form', async () => {
     fakeApi({ 'GET /api/user': { status: 200, body: { email: 'ana@example.test', email_verified: true } } });
-    stubLocation('http://localhost/login');
+    const location = stubLocation('http://localhost/login');
     render(<LoginPage />);
 
-    expect(await screen.findByText('ana@example.test')).toBeTruthy();
+    await waitFor(() => expect(location.replace).toHaveBeenCalledWith('/account'));
     expect(screen.queryByLabelText('Password')).toBeNull();
   });
 });
