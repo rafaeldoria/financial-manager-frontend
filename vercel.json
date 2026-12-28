@@ -1,16 +1,31 @@
 {
   "rewrites": [
     {
-      "source": "/api/:path*",
-      "destination": "https://fm-api.it-rod.com/api/:path*"
-    },
-    {
       "source": "/sanctum/csrf-cookie",
       "destination": "https://fm-api.it-rod.com/sanctum/csrf-cookie"
     },
     {
       "source": "/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "https://fm-api.it-rod.com/api/$1",
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": {
+            "key": "x-origin-secret"
+          },
+          "args": "$ORIGIN_SECRET",
+          "env": [
+            "ORIGIN_SECRET"
+          ]
+        }
+      ]
     }
   ]
 }
