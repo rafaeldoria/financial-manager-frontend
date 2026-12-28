@@ -7,8 +7,8 @@ import NegativeBalances from '../components/NegativeBalances.jsx';
 import SelectField from '../components/SelectField.jsx';
 import { panel } from '../components/styles.js';
 import TextField from '../components/TextField.jsx';
-import CardPurchaseFields from './CardPurchaseFields.jsx';
-import { cardPurchaseBody } from './cardPurchaseBody.js';
+import { paymentBody, paymentMethods } from './paymentMethods.js';
+import { useExpensePayment } from './useExpensePayment.js';
 import { toApiAmount } from '../finance/amount.js';
 import { categoryOptions } from '../finance/categories.js';
 
@@ -24,12 +24,17 @@ export default function EntryForm({ options, entry, accounts, categories, sessio
     failureText: `We could not save the ${name}. Try again.`,
   });
   const activeAccounts = Object.values(accounts).filter((account) => account.status === 'active');
+  const expense = type === 'expense';
+  const payment = useExpensePayment({ entry, accounts, sessionContext });
+  // A new expense needs a method. One recorded without it can be saved as it is.
+  const notInformed = Boolean(entry) && !entry.payment_method;
   useFocusInvalidField(formRef, feedback.errors, pending);
 
   function onSubmit(event) {
     event.preventDefault();
+    payment.cancel();
     const data = Object.fromEntries(new FormData(event.currentTarget));
-    const body = { ...data, amount: toApiAmount(data.amount), ...(type === 'expense' ? cardPurchaseBody(data) : {}) };
+    const body = { ...data, amount: toApiAmount(data.amount), ...(expense ? paymentBody(data) : {}) };
     submit({ path: entry ? `/api${path}/${entry.id}` : `/api${path}`, method: entry ? 'PATCH' : 'POST', body, idempotent: !entry });
   }
 
@@ -42,7 +47,7 @@ export default function EntryForm({ options, entry, accounts, categories, sessio
         <fieldset disabled={pending || activeAccounts.length === 0} className="grid gap-4">
           <TextField label="Description" name="description" defaultValue={entry?.description} maxLength={255} required error={error('description')} />
           <TextField label="Amount (BRL)" name="amount" defaultValue={entry?.amount.replace('.', ',')} inputMode="decimal" required error={error('amount')} />
-          <SelectField label="Account" name="account_id" defaultValue={entry?.account_id ?? ''} error={error('account_id')}>
+          <SelectField label="Account" name="account_id" defaultValue={entry?.account_id ?? ''} onChange={(event) => payment.changeAccount(event.target.value)} error={error('account_id')}>
             <option value="" disabled>Select an account</option>
             {activeAccounts.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
           </SelectField>
@@ -50,8 +55,27 @@ export default function EntryForm({ options, entry, accounts, categories, sessio
             <option value="" disabled>Select a category</option>
             {categoryOptions(Object.values(categories)).map(({ id, name: categoryName }) => <option key={id} value={id}>{categoryName}</option>)}
           </SelectField>
-          {type === 'expense' && <CardPurchaseFields entry={entry} errors={feedback.errors} />}
-          <TextField label={`Expected ${dateKind} date`} name="expected_date" type="date" defaultValue={entry?.expected_date} required error={error('expected_date')} />
+          {expense && (
+            <>
+              <SelectField label="Payment method" name="payment_method" value={payment.method} onChange={(event) => payment.changeMethod(event.target.value)}
+                required={!notInformed} error={error('payment_method')}>
+                <option value="" disabled={!notInformed}>{notInformed ? 'Not informed' : 'Select a method'}</option>
+                {Object.entries(paymentMethods)
+                  .filter(([value]) => value !== 'credit_card' || payment.offersCard)
+                  .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </SelectField>
+              <TextField label="Purchase date" name="purchase_date" type="date" value={payment.purchaseDate} onChange={(event) => payment.changePurchaseDate(event.target.value)}
+                required={payment.method === 'credit_card'} error={error('purchase_date')} />
+            </>
+          )}
+          <div>
+            <TextField label={`Expected ${dateKind} date`} name="expected_date" type="date" required error={error('expected_date')}
+              {...(expense
+                ? { value: payment.dueDate, onChange: (event) => payment.typeDueDate(event.target.value) }
+                : { defaultValue: entry?.expected_date })} />
+            {/* Always present, so that screen readers announce a note when it appears. */}
+            {expense && <p role="status" className="text-sm text-muted not-empty:mt-2">{payment.note}</p>}
+          </div>
           <SelectField label="Status" name="status" value={status} onChange={(event) => setStatus(event.target.value)} error={error('status')}>
             <option value="pending">Pending</option>
             <option value={settled}>{settledLabel}</option>
