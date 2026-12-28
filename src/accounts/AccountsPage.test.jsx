@@ -118,3 +118,155 @@ describe('accounts', () => {
     await waitFor(() => expect(screen.getByText('This account could not be found.')).toBeTruthy());
   });
 });
+
+const noCard = { has_credit_card: false, card_due_day: null, card_best_purchase_day: null };
+const withCard = { has_credit_card: true, card_due_day: 10, card_best_purchase_day: 3 };
+const checking = { ...accounts[0], opening_balance_editable: true, ...noCard };
+
+const cardBox = () => screen.getByLabelText('This account has a credit card');
+const dueDay = () => screen.getByLabelText('Due day');
+const bestDay = () => screen.getByLabelText('Best purchase day');
+
+async function edit(account, saved = account) {
+  const api = fakeApi({ 'GET /api/accounts/1': ok(account), 'PATCH /api/accounts/1': ok(saved) });
+  stubLocation('http://localhost/accounts/1/edit');
+  render(<AccountsPage accountId="1" />);
+  await screen.findByRole('heading', { name: 'Account details' });
+  return { api, user: userEvent.setup() };
+}
+
+const patched = (api) => api.sent('PATCH /api/accounts/1').map((call) => call.body);
+
+describe('account credit card settings', () => {
+  it('asks for both days only when the account has a card', async () => {
+    const { user } = await open();
+    expect(cardBox().checked).toBe(false);
+    expect(screen.queryByLabelText('Due day')).toBeNull();
+    expect(screen.queryByLabelText('Best purchase day')).toBeNull();
+
+    await user.click(cardBox());
+
+    for (const field of [dueDay(), bestDay()]) {
+      expect(field.required).toBe(true);
+      expect(field.getAttribute('min')).toBe('1');
+      expect(field.getAttribute('max')).toBe('31');
+    }
+  });
+
+  it('creates a card account with both days', async () => {
+    const saved = { ...accounts[0], id: 9, name: 'Card', ...withCard };
+    const { api, user } = await open({ 'POST /api/accounts': created(saved) });
+    await user.type(screen.getByLabelText('Account name'), 'Card');
+    await user.type(screen.getByLabelText('Opening balance (BRL)'), '0');
+    await user.click(cardBox());
+    await user.type(dueDay(), '10');
+    await user.type(bestDay(), '3');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    await screen.findByText('Account created.');
+    expect(api.sent('POST /api/accounts')[0].body).toEqual({ name: 'Card', opening_balance: '0.00', ...withCard });
+    expect(cardBox().checked).toBe(false);
+  });
+
+  it('does not send a card account without both days', async () => {
+    const { api, user } = await open();
+    await user.type(screen.getByLabelText('Account name'), 'Card');
+    await user.type(screen.getByLabelText('Opening balance (BRL)'), '0');
+    await user.click(cardBox());
+    await user.type(dueDay(), '10');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(api.sent('POST /api/accounts')).toHaveLength(0);
+  });
+
+  it('enables the card of an existing account without resending other fields', async () => {
+    const { api, user } = await edit(checking, { ...checking, ...withCard });
+    expect(screen.getByRole('button', { name: 'Save changes' }).disabled).toBe(true);
+
+    await user.click(cardBox());
+    await user.type(dueDay(), '10');
+    await user.type(bestDay(), '3');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText('Account updated.');
+    expect(patched(api)).toEqual([withCard]);
+    expect(dueDay().value).toBe('10');
+    expect(screen.getByRole('button', { name: 'Save changes' }).disabled).toBe(true);
+  });
+
+  it('enables the card with the stored days', async () => {
+    const stored = { ...checking, ...withCard, has_credit_card: false };
+    const { api, user } = await edit(stored, { ...stored, has_credit_card: true });
+    await user.click(cardBox());
+    expect(dueDay().value).toBe('10');
+    expect(bestDay().value).toBe('3');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText('Account updated.');
+    expect(patched(api)).toEqual([{ has_credit_card: true }]);
+  });
+
+  it('turns the card off without sending the days, which the server keeps', async () => {
+    const stored = { ...checking, ...withCard };
+    const { api, user } = await edit(stored, { ...stored, has_credit_card: false });
+    await user.click(cardBox());
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText('Account updated.');
+    expect(patched(api)).toEqual([{ has_credit_card: false }]);
+    expect(screen.queryByLabelText('Due day')).toBeNull();
+  });
+
+  it('turns the card on again with the days the server kept', async () => {
+    const stored = { ...checking, ...withCard };
+    const off = { ...stored, has_credit_card: false };
+    const api = fakeApi({ 'GET /api/accounts/1': ok(stored), 'PATCH /api/accounts/1': [ok(off), ok(stored)] });
+    stubLocation('http://localhost/accounts/1/edit');
+    render(<AccountsPage accountId="1" />);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Account details' });
+
+    await user.click(cardBox());
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Account updated.');
+    await user.click(cardBox());
+    expect(dueDay().value).toBe('10');
+    expect(bestDay().value).toBe('3');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(patched(api)).toEqual([{ has_credit_card: false }, { has_credit_card: true }]));
+  });
+
+  it('renames a card account without touching its card', async () => {
+    const stored = { ...checking, ...withCard };
+    const { api, user } = await edit(stored, { ...stored, name: 'Main' });
+    await user.clear(screen.getByLabelText('Account name'));
+    await user.type(screen.getByLabelText('Account name'), 'Main');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText('Account updated.');
+    expect(patched(api)).toEqual([{ name: 'Main' }]);
+  });
+
+  it('shows the server errors on the day fields and focuses the first one', async () => {
+    const errors = { card_due_day: ['Enter the due day of the credit card.'], card_best_purchase_day: ['Enter the best purchase day of the credit card.'] };
+    const api = fakeApi({ 'GET /api/accounts/1': ok({ ...checking, ...withCard }), 'PATCH /api/accounts/1': invalid(errors) });
+    stubLocation('http://localhost/accounts/1/edit');
+    render(<AccountsPage accountId="1" />);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Account details' });
+    await user.clear(dueDay());
+    await user.type(dueDay(), '11');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(errors.card_due_day[0])).toBeTruthy();
+    expect(screen.getByText(errors.card_best_purchase_day[0])).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(dueDay()));
+    expect(api.sent('PATCH /api/accounts/1')).toHaveLength(1);
+
+    // Turning the card off removes the fields, so no error can stay behind.
+    expect(screen.getByText('Check the highlighted fields and try again.')).toBeTruthy();
+    await user.click(cardBox());
+    expect(screen.queryByText('Check the highlighted fields and try again.')).toBeNull();
+  });
+});
