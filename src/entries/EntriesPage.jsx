@@ -10,6 +10,7 @@ import { accountsById } from '../finance/accounts.js';
 import { formatBrl, formatDate } from '../finance/format.js';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 import EntryForm from './EntryForm.jsx';
+import { paymentMethodLabel } from './paymentMethods.js';
 
 const dueLabels = { overdue: 'Overdue', today: 'Due today', future: 'Future' };
 
@@ -68,6 +69,7 @@ function EntryDetails({ options, entry, accounts, categories, sessionContext, on
       <dl className="mt-4 grid gap-4 sm:grid-cols-2">
         {[
           ['Status', statusLabel(entry, options)], ['Account', account?.name], ['Category', categories[entry.category_id]?.name],
+          ...(options.type === 'expense' ? [['Payment method', paymentMethodLabel(entry)]] : []),
           [`Expected ${options.dateKind} date`, formatDate(entry.expected_date)], [`Actual ${options.dateKind} date`, entry.actual_date ? formatDate(entry.actual_date) : 'Pending'],
         ].map(([label, value]) => (
           <div key={label} className="min-w-0 wrap-anywhere"><dt className="text-sm text-muted">{label}</dt><dd>{value}</dd></div>

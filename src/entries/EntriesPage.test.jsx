@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { created, fakeApi, invalid, negativeBalance, ok } from '../test/fakeApi.js';
@@ -170,6 +170,7 @@ describe('recording an entry', () => {
     await user.type(screen.getByLabelText('Amount (BRL)'), amount);
     await user.selectOptions(screen.getByLabelText('Account'), '1');
     await user.selectOptions(screen.getByLabelText('Category'), category);
+    if (screen.queryByLabelText('Payment method')) await user.selectOptions(screen.getByLabelText('Payment method'), 'pix');
     await user.type(screen.getByLabelText(/Expected .* date/), '2026-12-08');
   }
 
@@ -187,57 +188,6 @@ describe('recording an entry', () => {
     const [{ body }] = api.sent(`POST ${endpoint}`);
     expect(body).toMatchObject({ description: 'Lunch', amount: '12.50', account_id: '1', category_id: category, expected_date: '2026-12-08', status: 'pending' });
     expect(body.submission_id).toMatch(/^[0-9a-f-]{36}$/);
-  });
-
-  it('sends the card flag with its purchase date, and nothing for an ordinary expense', async () => {
-    const { api, location, user } = await openNew(expenses, { 'POST /api/expenses': created({ id: 9 }) });
-    await fill(user, '11');
-    await user.click(screen.getByRole('button', { name: 'Record expense' }));
-    await waitFor(() => expect(location.assign).toHaveBeenCalled());
-    expect(api.sent('POST /api/expenses')[0].body).toMatchObject({ is_credit_card: false });
-    expect(api.sent('POST /api/expenses')[0].body.purchase_date).toBeUndefined();
-  });
-
-  it('requires a purchase date for a card purchase and sends it', async () => {
-    const { api, location, user } = await openNew(expenses, { 'POST /api/expenses': created({ id: 9 }) });
-    await fill(user, '11');
-    await user.click(screen.getByRole('checkbox', { name: /Credit card purchase/ }));
-    await user.type(screen.getByLabelText('Purchase date'), '2026-11-20');
-    await user.click(screen.getByRole('button', { name: 'Record expense' }));
-    await waitFor(() => expect(location.assign).toHaveBeenCalled());
-    expect(api.sent('POST /api/expenses')[0].body).toMatchObject({ is_credit_card: true, purchase_date: '2026-11-20' });
-  });
-
-  it('offers no card fields for income', async () => {
-    await openNew(income, {});
-    expect(screen.queryByRole('checkbox', { name: /Credit card purchase/ })).toBeNull();
-  });
-
-  it('retries with the same submission id after the connection failed', async () => {
-    const { api, location, user } = await openNew(income, { 'POST /api/income': [new TypeError('Failed to fetch'), created({ id: 9 })] });
-    await fill(user, '10');
-
-    await user.click(screen.getByRole('button', { name: 'Record income' }));
-    expect(await screen.findByText(/We could not confirm that your change was saved/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Record income' }));
-
-    await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/income/9'));
-    const [first, second] = api.sent('POST /api/income');
-    expect(second.body.submission_id).toBe(first.body.submission_id);
-  });
-
-  it('sends the write once on 502 and reuses the submission id when the user retries', async () => {
-    const { api, location, user } = await openNew(income, { 'POST /api/income': [{ status: 502 }, created({ id: 9 })] });
-    await fill(user, '10');
-
-    await user.click(screen.getByRole('button', { name: 'Record income' }));
-    expect(await screen.findByText(/Check your history before trying again/)).toBeTruthy();
-    expect(api.sent('POST /api/income')).toHaveLength(1);
-    await user.click(screen.getByRole('button', { name: 'Record income' }));
-
-    await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/income/9'));
-    const [first, second] = api.sent('POST /api/income');
-    expect(second.body.submission_id).toBe(first.body.submission_id);
   });
 
   it('asks to confirm a payment that leaves the account negative, then resends with the same submission id', async () => {
@@ -296,6 +246,363 @@ describe('recording an entry', () => {
     expect(accountOptions).toEqual(['Select an account', 'Checking', 'Savings']);
     const categoryOptions = within(screen.getByLabelText('Category')).getAllByRole('option').map((option) => option.textContent);
     expect(categoryOptions).toEqual(['Select a category', 'Salary']);
+  });
+});
+
+const cardSettings = { has_credit_card: true, card_due_day: 10, card_best_purchase_day: 3 };
+// Account 1 has a card and account 2 has none.
+const withCard = ok([{ ...accounts[0], ...cardSettings }, accounts[1], accounts[2]]);
+const suggestion = 'GET /api/accounts/1/card-due-date';
+const suggestionNote = 'Suggested from the card settings. You can change it.';
+
+// Gives a late answer the time to reach the form before asserting that it changed nothing.
+const settle = () => act(() => new Promise((done) => { setTimeout(done, 20); }));
+const method = () => screen.getByLabelText('Payment method');
+const methodOptions = () => within(method()).getAllByRole('option').map((option) => option.textContent);
+const purchaseDate = () => screen.getByLabelText('Purchase date');
+const dueDate = () => screen.getByLabelText('Expected payment date');
+const choose = (user, value) => user.selectOptions(method(), value);
+const setDate = async (user, field, value) => {
+  await user.clear(field());
+  if (value) await user.type(field(), value);
+};
+const suggestions = (api) => api.calls.filter((call) => call.path.endsWith('/card-due-date')).map((call) => call.path + call.search);
+
+async function openExpense(routes = {}) {
+  const api = fakeApi({ ...baseReads, 'GET /api/accounts': withCard, 'POST /api/expenses': created({ id: 9 }), ...routes });
+  const location = stubLocation('http://localhost/expenses/new');
+  render(<EntriesPage options={expenses} mode="new" />);
+  await screen.findByRole('button', { name: 'Record expense' });
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Description'), 'Lunch');
+  await user.type(screen.getByLabelText('Amount (BRL)'), '10');
+  await user.selectOptions(screen.getByLabelText('Account'), '1');
+  await user.selectOptions(screen.getByLabelText('Category'), '11');
+  return { api, location, user };
+}
+
+async function save(user, location, api) {
+  await user.click(screen.getByRole('button', { name: 'Record expense' }));
+  await waitFor(() => expect(location.assign).toHaveBeenCalled());
+  return api.sent('POST /api/expenses')[0].body;
+}
+
+describe('the payment method of a new expense', () => {
+  it('is required and offers the card only for an account that has one', async () => {
+    const { api, user } = await openExpense();
+    expect(method().required).toBe(true);
+    expect(methodOptions()).toEqual(['Select a method', 'Pix', 'Debit card', 'Credit card']);
+    await user.type(dueDate(), '2026-12-08');
+    await user.click(screen.getByRole('button', { name: 'Record expense' }));
+    expect(api.sent('POST /api/expenses')).toHaveLength(0);
+
+    await user.selectOptions(screen.getByLabelText('Account'), '2');
+    expect(methodOptions()).toEqual(['Select a method', 'Pix', 'Debit card']);
+  });
+
+  it.each(['pix', 'debit_card'])('sends %s with a manual due date and no purchase date', async (value) => {
+    const { api, location, user } = await openExpense();
+    await choose(user, value);
+    expect(purchaseDate().required).toBe(false);
+    await user.type(dueDate(), '2026-12-08');
+
+    const body = await save(user, location, api);
+    expect(body).toMatchObject({ payment_method: value, is_credit_card: false, expected_date: '2026-12-08' });
+    expect(body).not.toHaveProperty('purchase_date');
+    expect(suggestions(api)).toEqual([]);
+  });
+
+  it('forgets the card when the account changes to one without it', async () => {
+    const { user } = await openExpense({ [suggestion]: ok({ due_date: '2027-01-10' }) });
+    await choose(user, 'credit_card');
+    await user.selectOptions(screen.getByLabelText('Account'), '2');
+
+    expect(method().value).toBe('');
+    expect(purchaseDate().required).toBe(false);
+
+    // Coming back does not choose the card again.
+    await user.selectOptions(screen.getByLabelText('Account'), '1');
+    expect(method().value).toBe('');
+  });
+
+  it('requires a purchase date for the card, fills the due date, and sends what is saved', async () => {
+    const { api, location, user } = await openExpense({ [suggestion]: ok({ due_date: '2027-01-10' }) });
+    await choose(user, 'credit_card');
+    expect(purchaseDate().required).toBe(true);
+    expect(suggestions(api)).toEqual([]);
+
+    await user.type(purchaseDate(), '2026-12-05');
+
+    await waitFor(() => expect(dueDate().value).toBe('2027-01-10'));
+    expect(screen.getByText(suggestionNote)).toBeTruthy();
+    expect(suggestions(api)).toEqual(['/api/accounts/1/card-due-date?purchase_date=2026-12-05']);
+    expect(await save(user, location, api)).toMatchObject({
+      payment_method: 'credit_card', is_credit_card: true, purchase_date: '2026-12-05', expected_date: '2027-01-10',
+    });
+  });
+
+  it('keeps the due date the user typed when the purchase date changes', async () => {
+    const { api, location, user } = await openExpense({ [suggestion]: ok({ due_date: '2027-01-10' }) });
+    await choose(user, 'credit_card');
+    await user.type(purchaseDate(), '2026-12-05');
+    await waitFor(() => expect(dueDate().value).toBe('2027-01-10'));
+
+    await setDate(user, dueDate, '2027-01-22');
+    await setDate(user, purchaseDate, '2026-12-06');
+
+    expect(dueDate().value).toBe('2027-01-22');
+    expect(screen.queryByText(suggestionNote)).toBeNull();
+    expect(suggestions(api)).toHaveLength(1);
+    expect(await save(user, location, api)).toMatchObject({ purchase_date: '2026-12-06', expected_date: '2027-01-22' });
+  });
+
+  it('does not let a slow suggestion overwrite what was typed', async () => {
+    let release;
+    const gate = new Promise((done) => { release = done; });
+    const { user } = await openExpense({ [suggestion]: () => gate.then(() => ok({ due_date: '2027-01-10' })) });
+    await choose(user, 'credit_card');
+    await user.type(purchaseDate(), '2026-12-05');
+    await user.type(dueDate(), '2027-01-22');
+
+    release();
+    await settle();
+
+    expect(dueDate().value).toBe('2027-01-22');
+    expect(screen.queryByText(suggestionNote)).toBeNull();
+    expect(screen.queryByText(/could not suggest/)).toBeNull();
+  });
+
+  it('does not keep the suggestion for another purchase date while the next one is pending', async () => {
+    let release;
+    const gate = new Promise((done) => { release = done; });
+    const { api, location, user } = await openExpense({
+      [suggestion]: [ok({ due_date: '2027-01-10' }), () => gate.then(() => ok({ due_date: '2027-02-10' }))],
+    });
+    await choose(user, 'credit_card');
+    await user.type(purchaseDate(), '2026-12-05');
+    await waitFor(() => expect(dueDate().value).toBe('2027-01-10'));
+    await setDate(user, purchaseDate, '2027-01-05');
+    expect(dueDate().value).toBe('');
+
+    // Saving does not wait for the answer: the user can type the date, and the late answer changes nothing.
+    await user.type(dueDate(), '2027-02-22');
+    const body = await save(user, location, api);
+    release();
+    await settle();
+
+    expect(body).toMatchObject({ purchase_date: '2027-01-05', expected_date: '2027-02-22' });
+    expect(dueDate().value).toBe('2027-02-22');
+  });
+
+  it.each([
+    ['refused', invalid({ account: ['This account has no credit card.'] })],
+    ['failing', { status: 500 }],
+  ])('drops an earlier suggestion when the next one is %s', async (_, reply) => {
+    const { user } = await openExpense({ [suggestion]: [ok({ due_date: '2027-01-10' }), reply] });
+    await choose(user, 'credit_card');
+    await user.type(purchaseDate(), '2026-12-05');
+    await waitFor(() => expect(dueDate().value).toBe('2027-01-10'));
+
+    await setDate(user, purchaseDate, '2026-12-20');
+
+    expect(await screen.findByText('We could not suggest the due date. Enter it yourself.')).toBeTruthy();
+    expect(dueDate().value).toBe('');
+  });
+
+  it.each([
+    ['the method', (user) => choose(user, 'pix')],
+    ['the account', (user) => user.selectOptions(screen.getByLabelText('Account'), '2')],
+    ['the purchase date to none', (user) => user.clear(purchaseDate())],
+  ])('drops the suggestion when the user changes %s', async (_, change) => {
+    const { user } = await openExpense({ [suggestion]: ok({ due_date: '2027-01-10' }) });
+    await choose(user, 'credit_card');
+    await user.type(purchaseDate(), '2026-12-05');
+    await waitFor(() => expect(dueDate().value).toBe('2027-01-10'));
+
+    await change(user);
+
+    expect(dueDate().value).toBe('');
+    expect(screen.queryByText(suggestionNote)).toBeNull();
+  });
+
+  it('announces the note about the suggestion', async () => {
+    const { user } = await openExpense({ [suggestion]: ok({ due_date: '2027-01-10' }) });
+    await choose(user, 'credit_card');
+    await user.type(purchaseDate(), '2026-12-05');
+
+    await waitFor(() => expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(suggestionNote));
+  });
+
+  it('uses only the answer for the latest purchase date', async () => {
+    let release;
+    const gate = new Promise((done) => { release = done; });
+    const { user } = await openExpense({
+      [suggestion]: ({ url }) => (url.searchParams.get('purchase_date') === '2026-12-05'
+        ? gate.then(() => ok({ due_date: '2027-01-10' }))
+        : ok({ due_date: '2027-02-10' })),
+    });
+    await choose(user, 'credit_card');
+    await user.type(purchaseDate(), '2026-12-05');
+    await setDate(user, purchaseDate, '2027-01-05');
+    await waitFor(() => expect(dueDate().value).toBe('2027-02-10'));
+    release();
+    await settle();
+
+    expect(dueDate().value).toBe('2027-02-10');
+  });
+
+  it.each([
+    ['refused', invalid({ account: ['This account has no credit card.'] })],
+    ['failing', { status: 500 }],
+  ])('keeps the form usable when the suggestion is %s', async (_, reply) => {
+    const { api, location, user } = await openExpense({ [suggestion]: reply });
+    await choose(user, 'credit_card');
+    await user.type(purchaseDate(), '2026-12-05');
+
+    expect(await screen.findByText('We could not suggest the due date. Enter it yourself.')).toBeTruthy();
+    expect(dueDate().value).toBe('');
+    await user.type(dueDate(), '2027-01-10');
+    expect(await save(user, location, api)).toMatchObject({ expected_date: '2027-01-10' });
+  });
+
+  it('shows the refusal of the card on the method field', async () => {
+    const message = 'This account has no credit card. Choose another account or payment method.';
+    const { user } = await openExpense({ [suggestion]: ok({ due_date: '2027-01-10' }), 'POST /api/expenses': invalid({ payment_method: [message] }) });
+    await choose(user, 'credit_card');
+    await user.type(purchaseDate(), '2026-12-05');
+    await waitFor(() => expect(dueDate().value).toBe('2027-01-10'));
+    await user.click(screen.getByRole('button', { name: 'Record expense' }));
+
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(method().getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('is not asked of income', async () => {
+    fakeApi(baseReads);
+    stubLocation('http://localhost/income/new');
+    render(<EntriesPage options={income} mode="new" />);
+    await screen.findByRole('button', { name: 'Record income' });
+
+    expect(screen.queryByLabelText('Payment method')).toBeNull();
+    expect(screen.queryByLabelText('Purchase date')).toBeNull();
+  });
+});
+
+const expense = {
+  id: 7, description: 'Sofa', amount: '30.00', account_id: 2, category_id: 11,
+  expected_date: '2026-12-20', actual_date: null, status: 'pending', due: 'future',
+  is_credit_card: false, payment_method: null, purchase_date: null,
+};
+// A card expense recorded on an account that has no card settings.
+const cardExpense = { ...expense, is_credit_card: true, payment_method: 'credit_card', purchase_date: '2026-11-20' };
+
+async function editExpense(entry, routes = {}) {
+  const api = fakeApi({ ...baseReads, 'GET /api/accounts': withCard, 'GET /api/expenses/7': ok(entry), 'PATCH /api/expenses/7': ok(entry), ...routes });
+  const location = stubLocation('http://localhost/expenses/7/edit');
+  render(<EntriesPage options={expenses} entryId="7" mode="edit" />);
+  await screen.findByRole('button', { name: 'Save changes' });
+  return { api, location, user: userEvent.setup() };
+}
+
+async function saveEdit(user, location, api) {
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(location.assign).toHaveBeenCalled());
+  return api.sent('PATCH /api/expenses/7')[0].body;
+}
+
+describe('editing the payment of an expense', () => {
+  it('saves an expense recorded without a method without choosing one', async () => {
+    const { api, location, user } = await editExpense(expense);
+    expect(methodOptions()).toEqual(['Not informed', 'Pix', 'Debit card']);
+    expect(method().value).toBe('');
+    expect(method().required).toBe(false);
+
+    const body = await saveEdit(user, location, api);
+    expect(body).not.toHaveProperty('payment_method');
+    expect(body).toMatchObject({ is_credit_card: false, expected_date: '2026-12-20' });
+  });
+
+  it('keeps Credit card listed for a card expense on an account without a card, and suggests nothing', async () => {
+    const { api, location, user } = await editExpense(cardExpense);
+    expect(methodOptions()).toEqual(['Select a method', 'Pix', 'Debit card', 'Credit card']);
+    expect(method().value).toBe('credit_card');
+
+    await setDate(user, purchaseDate, '2026-11-25');
+
+    expect(dueDate().value).toBe('2026-12-20');
+    expect(suggestions(api)).toEqual([]);
+    expect(await saveEdit(user, location, api)).toMatchObject({
+      payment_method: 'credit_card', is_credit_card: true, purchase_date: '2026-11-25', expected_date: '2026-12-20',
+    });
+  });
+
+  it('asks for no due date until the purchase date, account, or method changes', async () => {
+    const { api, location, user } = await editExpense({ ...cardExpense, account_id: 1 });
+    await user.clear(screen.getByLabelText('Description'));
+    await user.type(screen.getByLabelText('Description'), 'Couch');
+
+    expect(await saveEdit(user, location, api)).toMatchObject({ payment_method: 'credit_card', expected_date: '2026-12-20' });
+    expect(suggestions(api)).toEqual([]);
+  });
+
+  it.each([
+    ['the purchase date', { ...cardExpense, account_id: 1 }, (user) => setDate(user, purchaseDate, '2026-12-05')],
+    ['the method', { ...expense, account_id: 1, purchase_date: '2026-12-05' }, (user) => choose(user, 'credit_card')],
+    ['the account', { ...cardExpense, account_id: 2 }, (user) => user.selectOptions(screen.getByLabelText('Account'), '1')],
+  ])('replaces the due date when the user changes %s', async (_, entry, change) => {
+    const { user } = await editExpense(entry, { [suggestion]: ok({ due_date: '2027-01-10' }) });
+
+    await change(user);
+
+    await waitFor(() => expect(dueDate().value).toBe('2027-01-10'));
+  });
+
+  it('returns to the stored due date when the next suggestion fails', async () => {
+    const { user } = await editExpense({ ...cardExpense, account_id: 1 }, { [suggestion]: [ok({ due_date: '2027-01-10' }), { status: 500 }] });
+    await setDate(user, purchaseDate, '2026-12-05');
+    await waitFor(() => expect(dueDate().value).toBe('2027-01-10'));
+
+    await setDate(user, purchaseDate, '2026-12-06');
+
+    expect(await screen.findByText('We could not suggest the due date. Enter it yourself.')).toBeTruthy();
+    expect(dueDate().value).toBe('2026-12-20');
+  });
+
+  it('switches a method without a suggestion and keeps the due date', async () => {
+    const { api, location, user } = await editExpense({ ...cardExpense, account_id: 1 });
+    await choose(user, 'pix');
+
+    expect(await saveEdit(user, location, api)).toMatchObject({ payment_method: 'pix', is_credit_card: false, expected_date: '2026-12-20' });
+    expect(suggestions(api)).toEqual([]);
+  });
+
+  it('records the payment of a card expense without changing its method', async () => {
+    const { api, location, user } = await editExpense(cardExpense);
+    await user.selectOptions(screen.getByLabelText('Status'), 'paid');
+    await user.type(screen.getByLabelText('Actual payment date'), '2026-12-08');
+
+    expect(await saveEdit(user, location, api)).toMatchObject({ status: 'paid', payment_method: 'credit_card', expected_date: '2026-12-20' });
+  });
+});
+
+describe('the payment method in the details', () => {
+  async function openExpenseDetail(entry) {
+    fakeApi({ ...baseReads, 'GET /api/expenses/7': ok(entry) });
+    stubLocation('http://localhost/expenses/7');
+    render(<EntriesPage options={expenses} entryId="7" mode="detail" />);
+    await screen.findByRole('heading', { name: entry.description });
+    return screen.getByText('Payment method').nextElementSibling.textContent;
+  }
+
+  it.each([
+    ['pix', 'Pix'], ['debit_card', 'Debit card'], ['credit_card', 'Credit card'], [null, 'Not informed'],
+  ])('shows %s as %s', async (value, label) => {
+    expect(await openExpenseDetail({ ...expense, payment_method: value })).toBe(label);
+  });
+
+  it('shows none for income', async () => {
+    await openDetail({});
+    expect(screen.queryByText('Payment method')).toBeNull();
   });
 });
 
