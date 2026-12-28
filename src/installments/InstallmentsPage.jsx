@@ -10,6 +10,7 @@ import TextField from '../components/TextField.jsx';
 import CardPurchaseFields from '../entries/CardPurchaseFields.jsx';
 import { cardPurchaseBody } from '../entries/cardPurchaseBody.js';
 import { toApiAmount } from '../finance/amount.js';
+import { categoryOptions } from '../finance/categories.js';
 import { businessToday, formatBrl, formatDate } from '../finance/format.js';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 
@@ -34,7 +35,7 @@ function PlanFields({ plan, accounts, categories, errors }) {
       </SelectField>
       <SelectField name="category_id" label="Category" defaultValue={plan?.category_id ?? ''} error={error('category_id') ?? error('replacement.category_id')}>
         <option value="" disabled>Select a category</option>
-        {categories.filter(category => category.type === 'expense').map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        {categoryOptions(categories.filter(category => category.type === 'expense')).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
       </SelectField>
     </>
   );
