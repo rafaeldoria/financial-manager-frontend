@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
+import PasswordField from '../components/PasswordField.jsx';
 import TextField from '../components/TextField.jsx';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import { resetPassword } from './emailFlows.js';
@@ -59,10 +60,9 @@ export default function ResetPasswordPage({ token }) {
               defaultValue={new URLSearchParams(window.location.search).get('email') ?? ''}
               error={errors.email?.[0]}
             />
-            <TextField
+            <PasswordField
               label="New password"
               name="password"
-              type="password"
               autoComplete="new-password"
               required
               hint="Use at least 8 characters."

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
+import PasswordField from '../components/PasswordField.jsx';
 import TextField from '../components/TextField.jsx';
 import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
 import PublicLayout from '../layouts/PublicLayout.jsx';
@@ -98,10 +99,9 @@ export default function LoginPage() {
               required
               error={feedback.errors?.email?.[0]}
             />
-            <TextField
+            <PasswordField
               label="Password"
               name="password"
-              type="password"
               autoComplete="current-password"
               required
               error={feedback.errors?.password?.[0]}
