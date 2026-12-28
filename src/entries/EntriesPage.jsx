@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { loadAll } from '../api/client.js';
+import { apiRequest, failedView, loadAll } from '../api/client.js';
 import { useProtectedPage, useWrite } from '../api/hooks.js';
 import FormFeedback from '../components/FormFeedback.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
+import { readPageSize } from '../components/pageSize.js';
 import NegativeBalances from '../components/NegativeBalances.jsx';
 import ProtectedPage from '../components/ProtectedPage.jsx';
 import { link, panel } from '../components/styles.js';
@@ -10,6 +11,8 @@ import { accountsById } from '../finance/accounts.js';
 import { formatBrl, formatDate } from '../finance/format.js';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 import EntryForm from './EntryForm.jsx';
+import ExpenseFilters from './ExpenseFilters.jsx';
+import { expenseQuery, readExpenseFilters, readPage, unfilteredQuery } from './expenseQuery.js';
 import { paymentMethodLabel } from './paymentMethods.js';
 
 const dueLabels = { overdue: 'Overdue', today: 'Due today', future: 'Future' };
@@ -18,7 +21,9 @@ function statusLabel(entry, options) {
   return entry.status === options.settled ? options.settledLabel : `Pending · ${dueLabels[entry.due]}`;
 }
 
-function History({ options, data, accounts, categories }) {
+function History({ options, data, accounts, categories, pageQuery, filtered, clearHref }) {
+  const empty = filtered ? 'No expenses match these filters.' : options.empty;
+
   return (
     <section className={panel} aria-labelledby="entry-history">
       <h2 id="entry-history" className="text-section font-semibold">{options.type === 'expense' ? 'Expense' : 'Income'} history</h2>
@@ -28,7 +33,7 @@ function History({ options, data, accounts, categories }) {
             <li key={entry.id} className="grid gap-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
               <div className="min-w-0 wrap-anywhere">
                 <a className={link} href={`${options.path}/${entry.id}`}>{entry.description}</a>
-                <p className="text-sm text-muted">{accounts[entry.account_id]?.name} · {categories[entry.category_id]?.name}</p>
+                <p className="text-sm text-muted">{accounts[entry.account_id]?.name} · {categories[entry.category_id]?.name}{entry.purchase_date && ` · Purchased ${formatDate(entry.purchase_date)}`}</p>
               </div>
               <div className="sm:text-end">
                 <p className="font-semibold tabular-nums">{formatBrl(entry.amount)}</p>
@@ -37,12 +42,17 @@ function History({ options, data, accounts, categories }) {
             </li>
           ))}
         </ul>
-      ) : <p className="mt-3 text-muted">{data.page === 1 ? options.empty : 'There are no entries on this page.'}</p>}
+      ) : (
+        <p className="mt-3 text-muted">
+          {data.page === 1 ? empty : 'There are no entries on this page.'}
+          {filtered && <> <a className={link} href={clearHref}>Clear filters</a></>}
+        </p>
+      )}
       {(data.page > 1 || data.has_more) && (
         <nav aria-label="History pages" className="mt-4 flex flex-wrap items-center gap-x-4 text-sm">
-          {data.page > 1 && <a className={link} href={`?page=${data.page - 1}`}>Previous page</a>}
+          {data.page > 1 && <a className={link} href={`?${pageQuery(data.page - 1)}`}>Previous page</a>}
           <span>Page {data.page}</span>
-          {data.has_more && <a className={link} href={`?page=${data.page + 1}`}>Next page</a>}
+          {data.has_more && <a className={link} href={`?${pageQuery(data.page + 1)}`}>Next page</a>}
         </nav>
       )}
     </section>
@@ -97,25 +107,39 @@ function EntryDetails({ options, entry, accounts, categories, sessionContext, on
 
 export default function EntriesPage({ options, entryId, mode }) {
   const { path, title: sectionTitle, name, type } = options;
-  const page = new URLSearchParams(window.location.search).get('page') || '1';
+  const params = new URLSearchParams(window.location.search);
+  // Only the expense list has filters and a page size; income keeps asking for a page alone.
+  const filtering = mode === 'list' && type === 'expense';
+  const page = filtering ? readPage(params) : params.get('page') || '1';
+  const filters = filtering ? readExpenseFilters(params) : {};
+  const perPage = filtering ? readPageSize(params) : null;
+  const pageQuery = (number) => (filtering ? expenseQuery(filters, perPage, number) : `page=${encodeURIComponent(number)}`);
+  const listQuery = pageQuery(page);
   const subject = sectionTitle.toLowerCase();
   const title = { list: sectionTitle, new: `Record ${name}`, detail: `${sectionTitle === 'Expenses' ? 'Expense' : sectionTitle} details`, edit: `Edit ${name}` }[mode];
 
   const [view, setView, retry] = useProtectedPage(async (signal) => {
-    const entryPath = entryId ? `/api${path}/${entryId}` : `/api${path}?page=${encodeURIComponent(page)}`;
-    const loaded = await loadAll([mode === 'new' ? null : entryPath, '/api/accounts', '/api/categories'], signal);
+    const entryPath = entryId ? `/api${path}/${entryId}` : `/api${path}?${listQuery}`;
+    // A refused filter must leave the form to correct it, so the filtered list is read apart from the rest.
+    const [loaded, list] = await Promise.all([
+      loadAll([mode === 'new' || filtering ? null : entryPath, '/api/accounts', '/api/categories'], signal),
+      filtering ? apiRequest(entryPath, { signal }) : null,
+    ]);
     if (loaded.status !== 'ready') return loaded;
+    if (list && !list.ok && list.status !== 'invalid') return failedView(list);
+    if (list?.ok && list.sessionContext !== loaded.sessionContext) return { status: 'session-changed' };
 
-    const [data, accounts, categories] = loaded.data;
+    const [entry, accounts, categories] = loaded.data;
     const ofType = categories.filter((category) => category.type === type);
     return {
       status: 'ready',
       sessionContext: loaded.sessionContext,
-      data,
+      data: list ? list.data : entry,
+      errors: list?.errors,
       accounts: accountsById(accounts),
       categories: Object.fromEntries(ofType.map((category) => [category.id, category])),
     };
-  }, [entryId, mode, page, path, type]);
+  }, [entryId, mode, listQuery, path, type]);
 
   const blocked = ({ status, retryAfter }) => setView({ status, retryAfter });
   const action = mode === 'list'
@@ -125,7 +149,13 @@ export default function EntriesPage({ options, entryId, mode }) {
 
   return (
     <ProtectedPage view={view} onRetry={retry} title={title} subject={subject} notFound={`This ${name} could not be found.`} navigation={financialNavigation(path)} action={action}>
-      {mode === 'list' && <History options={options} data={view.data} accounts={view.accounts} categories={view.categories} />}
+      {mode === 'list' && (
+        <div className="grid gap-6">
+          {filtering && <ExpenseFilters path={path} filters={filters} perPage={perPage} accounts={view.accounts} categories={view.categories} errors={view.errors} />}
+          {view.data && <History options={options} data={view.data} accounts={view.accounts} categories={view.categories}
+            pageQuery={pageQuery} filtered={Object.keys(filters).length > 0} clearHref={`${path}${unfilteredQuery(perPage)}`} />}
+        </div>
+      )}
       {mode === 'detail' && <EntryDetails options={options} entry={view.data} accounts={view.accounts} categories={view.categories} sessionContext={view.sessionContext} onAccessChange={blocked} />}
       {(mode === 'new' || mode === 'edit') && (mode === 'edit' && archived
         ? <FormFeedback error={`Reactivate the account to edit this ${name}.`} />
