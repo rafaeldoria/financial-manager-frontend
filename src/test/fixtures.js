@@ -1,9 +1,9 @@
 import { ok } from './fakeApi.js';
 
 export const accounts = [
-  { id: 1, name: 'Checking', status: 'active', current_balance: '100.00', opening_balance: '100.00', can_archive: true },
-  { id: 2, name: 'Savings', status: 'active', current_balance: '50.00', opening_balance: '50.00', can_archive: true },
-  { id: 3, name: 'Old card', status: 'archived', current_balance: '0.00', opening_balance: '0.00', can_archive: false },
+  { id: 1, name: 'Checking', status: 'active', current_balance: '100.00', opening_balance: '100.00', can_archive: true, has_credit_card: false, card_due_day: null, card_best_purchase_day: null },
+  { id: 2, name: 'Savings', status: 'active', current_balance: '50.00', opening_balance: '50.00', can_archive: true, has_credit_card: false, card_due_day: null, card_best_purchase_day: null },
+  { id: 3, name: 'Old card', status: 'archived', current_balance: '0.00', opening_balance: '0.00', can_archive: false, has_credit_card: false, card_due_day: null, card_best_purchase_day: null },
 ];
 
 export const categories = [
