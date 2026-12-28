@@ -20,6 +20,7 @@ export function resolveRoute(pathname, { development = false } = {}) {
   if (pathname === '/') return { name: 'home', props: {} };
   if (pathname === '/login') return { name: 'login', props: {} };
   if (pathname === '/register') return { name: 'register', props: {} };
+  if (pathname === '/account') return { name: 'profile', props: {} };
   if (pathname === '/verify-email') return { name: 'verify-email', props: {} };
   if (pathname === '/forgot-password') return { name: 'forgot-password', props: {} };
   if (pathname === '/dashboard') return { name: 'dashboard', props: {} };
