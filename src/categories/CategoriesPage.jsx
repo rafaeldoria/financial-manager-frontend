@@ -5,10 +5,44 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
 import ProtectedPage from '../components/ProtectedPage.jsx';
 import { link, panel } from '../components/styles.js';
+import { compareText } from '../finance/categories.js';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 import CategoryForm from './CategoryForm.jsx';
 
 const navigation = financialNavigation('/categories');
+
+const columns = [
+  { key: 'name', label: 'Name', width: 'w-[42%] pe-2' },
+  { key: 'type', label: 'Type', width: 'w-[27%] pe-2' },
+  { key: 'origin', label: 'Origin' },
+];
+
+const sortIcons = {
+  none: 'm8 9 4-4 4 4M8 15l4 4 4-4',
+  ascending: 'm7 14 5-5 5 5',
+  descending: 'm7 10 5 5 5-5',
+};
+
+/** Without a chosen column the list keeps the order it was given. Ties are always by name, ascending. */
+function sortCategories(categories, sort) {
+  if (!sort) return categories;
+  const direction = sort.direction === 'ascending' ? 1 : -1;
+  return [...categories].sort((a, b) => direction * compareText(a[sort.key], b[sort.key]) || compareText(a.name, b.name));
+}
+
+function SortableHeader({ column: { key, label, width = '' }, sort, onSort }) {
+  const direction = sort?.key === key ? sort.direction : undefined;
+  return (
+    <th scope="col" aria-sort={direction} className={`${width} text-start font-medium`}>
+      <button type="button" className="inline-flex min-h-11 items-center gap-1" onClick={() => onSort(key)}>
+        {label}
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d={sortIcons[direction ?? 'none']} />
+        </svg>
+      </button>
+    </th>
+  );
+}
 
 function failureMessage(result) {
   if (result.status === 'rate-limited') return rateLimitMessage(result);
@@ -22,6 +56,11 @@ function CategoryList({ categories, sessionContext, onDelete, onAccessChange }) 
   const [pending, run] = useGuardedAction();
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [sort, setSort] = useState(null);
+
+  function toggleSort(key) {
+    setSort((current) => ({ key, direction: current?.key === key && current.direction === 'ascending' ? 'descending' : 'ascending' }));
+  }
 
   function ask(next) {
     setError('');
@@ -60,13 +99,11 @@ function CategoryList({ categories, sessionContext, onDelete, onAccessChange }) 
         <table aria-labelledby="category-list-title" className="w-full table-fixed text-sm">
           <thead>
             <tr className="border-b border-divider text-muted">
-              <th scope="col" className="w-[42%] py-2 pe-2 text-start font-medium">Name</th>
-              <th scope="col" className="w-[27%] py-2 pe-2 text-start font-medium">Type</th>
-              <th scope="col" className="py-2 text-start font-medium">Origin</th>
+              {columns.map((column) => <SortableHeader key={column.key} column={column} sort={sort} onSort={toggleSort} />)}
             </tr>
           </thead>
           <tbody>
-            {categories.map(({ id, name, type, origin }) => (
+            {sortCategories(categories, sort).map(({ id, name, type, origin }) => (
               <tr key={id} className="border-b border-divider last:border-0">
                 <th scope="row" className="wrap-anywhere py-3 pe-2 text-start font-medium">
                   {name}

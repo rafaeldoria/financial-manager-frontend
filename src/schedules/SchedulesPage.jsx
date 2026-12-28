@@ -9,6 +9,7 @@ import SelectField from '../components/SelectField.jsx';
 import { link, panel } from '../components/styles.js';
 import TextField from '../components/TextField.jsx';
 import { toApiAmount } from '../finance/amount.js';
+import { categoryOptions } from '../finance/categories.js';
 import { businessToday, formatBrl, formatDate } from '../finance/format.js';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 
@@ -41,7 +42,7 @@ function ScheduleFields({ record, accounts, categories, errors }) {
       </SelectField>
       <SelectField key={type} name="category_id" label="Category" defaultValue={categoryId} error={error('category_id')}>
         <option value="" disabled>Select a category</option>
-        {matching.map(({id, name}) => <option key={id} value={id}>{name}</option>)}
+        {categoryOptions(matching).map(({id, name}) => <option key={id} value={id}>{name}</option>)}
       </SelectField>
       <SelectField name="frequency" label="Frequency" defaultValue={record?.frequency ?? 'monthly'} error={error('frequency')}>
         {Object.entries(frequencies).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

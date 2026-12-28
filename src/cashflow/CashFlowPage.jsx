@@ -8,6 +8,7 @@ import ProtectedPage from '../components/ProtectedPage.jsx';
 import SelectField from '../components/SelectField.jsx';
 import { link, panel } from '../components/styles.js';
 import TextField from '../components/TextField.jsx';
+import { categoryOptions } from '../finance/categories.js';
 import { businessMonth, formatBrl, formatDate, formatMonth } from '../finance/format.js';
 import { financialNavigation } from '../layouts/financialNavigation.js';
 
@@ -68,7 +69,7 @@ function Filters({ filters, month, options }) {
       </SelectField>
       <SelectField label="Category" name="category_id" required={false} defaultValue={filters.category_id}>
         <option value="">All categories</option>
-        {options.categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        {categoryOptions(options.categories).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
       </SelectField>
       <SelectField label="Type" name="type" required={false} defaultValue={filters.type}>
         {Object.entries(typeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

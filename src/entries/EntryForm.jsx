@@ -10,6 +10,7 @@ import TextField from '../components/TextField.jsx';
 import CardPurchaseFields from './CardPurchaseFields.jsx';
 import { cardPurchaseBody } from './cardPurchaseBody.js';
 import { toApiAmount } from '../finance/amount.js';
+import { categoryOptions } from '../finance/categories.js';
 
 export default function EntryForm({ options, entry, accounts, categories, sessionContext, onAccessChange }) {
   const { path, type, name, dateKind, settled, settledLabel } = options;
@@ -47,7 +48,7 @@ export default function EntryForm({ options, entry, accounts, categories, sessio
           </SelectField>
           <SelectField label="Category" name="category_id" defaultValue={entry?.category_id ?? ''} error={error('category_id')}>
             <option value="" disabled>Select a category</option>
-            {Object.values(categories).map(({ id, name: categoryName }) => <option key={id} value={id}>{categoryName}</option>)}
+            {categoryOptions(Object.values(categories)).map(({ id, name: categoryName }) => <option key={id} value={id}>{categoryName}</option>)}
           </SelectField>
           {type === 'expense' && <CardPurchaseFields entry={entry} errors={feedback.errors} />}
           <TextField label={`Expected ${dateKind} date`} name="expected_date" type="date" defaultValue={entry?.expected_date} required error={error('expected_date')} />
