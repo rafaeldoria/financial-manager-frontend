@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { apiRequest, formFailure, isPageStatus } from './client.js';
+import { apiRequest, errorMessage, formFailure, isPageStatus } from './client.js';
 import { watchSessionChanges } from '../identity/session.js';
 
 /**
@@ -23,8 +23,9 @@ export function useProtectedPage(load, deps) {
 
     loadPage(controller.signal).then((result) => {
       if (!controller.signal.aborted) setView(result);
-    }).catch(() => {
-      if (!controller.signal.aborted) setView({ status: 'error' });
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      setView(error?.kind === 'session-changed' ? { status: 'session-changed' } : { status: 'error', message: errorMessage(error) });
     });
 
     return () => {
@@ -108,7 +109,7 @@ export function useWrite({ sessionContext, onAccessChange, onSuccess, failureTex
           ...(request.idempotent ? { submission_id: submission.current() } : {}),
           ...(confirmedBalances ? { confirmed_balances: confirmedBalances } : {}),
         };
-        const result = await apiRequest(request.path, { method: request.method, body, sessionContext });
+        const result = await apiRequest(request.path, { method: request.method, body, sessionContext, saves: request.saves });
 
         if (result.ok) {
           // A success that leaves the page keeps the form locked until the navigation happens.
@@ -128,9 +129,9 @@ export function useWrite({ sessionContext, onAccessChange, onSuccess, failureTex
             setFeedback(failure);
           }
         }
-      } catch {
+      } catch (error) {
         setConfirmation(null);
-        setFeedback({ message: failureText });
+        setFeedback({ message: errorMessage(error, failureText) });
       }
     });
   }

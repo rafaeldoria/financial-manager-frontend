@@ -101,7 +101,7 @@ describe('the verification notice', () => {
   it('does not guess when the session cannot be checked', async () => {
     open({ 'GET /api/user': { status: 500 } });
 
-    expect(await screen.findByText('We could not check your session.')).toBeTruthy();
+    expect(await screen.findByText('The server is unavailable right now. Try again in a few moments.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Resend verification email' })).toBeNull();
   });
 });

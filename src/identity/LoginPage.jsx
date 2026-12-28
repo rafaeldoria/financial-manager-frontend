@@ -6,27 +6,20 @@ import TextField from '../components/TextField.jsx';
 import AuthenticatedLayout from '../layouts/AuthenticatedLayout.jsx';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import { financialNavigation } from '../layouts/financialNavigation.js';
+import SessionCheckFailure from './SessionCheckFailure.jsx';
 import { getCurrentUser, logIn, watchSessionChanges } from './session.js';
+import { useSessionCheck } from './useSessionCheck.js';
 
 const navigation = financialNavigation('/login');
 
 export default function LoginPage() {
   const formRef = useRef(null);
   const signedInHere = useRef(false);
-  const [user, setUser] = useState(undefined);
-  const [sessionError, setSessionError] = useState(false);
+  const { user, failure } = useSessionCheck();
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState({});
 
   useEffect(() => watchSessionChanges(() => window.location.reload()), []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getCurrentUser(controller.signal).then(setUser).catch(() => {
-      if (!controller.signal.aborted) setSessionError(true);
-    });
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     if (!pending && feedback.errors) {
@@ -110,12 +103,9 @@ export default function LoginPage() {
           </fieldset>
         </form>
       )}
-      <FormFeedback
-        error={sessionError ? 'We could not check your session.' : feedback.message}
-        pending={pending ? 'Signing you in.' : undefined}
-      />
-      {user === undefined && !sessionError && <p role="status" className="text-muted">Checking your session…</p>}
-      {sessionError && <div className="mt-4"><Button onClick={() => window.location.reload()}>Try again</Button></div>}
+      <FormFeedback error={feedback.message} pending={pending ? 'Signing you in.' : undefined} />
+      {user === undefined && !failure && <p role="status" className="text-muted">Checking your session…</p>}
+      {failure && <SessionCheckFailure failure={failure} />}
     </PublicLayout>
   );
 }

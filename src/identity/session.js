@@ -1,4 +1,5 @@
-import { rateLimitMessage, retryAfterSeconds, sendJson } from '../api/client.js';
+import { rateLimitMessage, retryAfterSeconds, sendJson, statusError } from '../api/client.js';
+import { fetchRead } from '../api/read.js';
 
 const sessionChannel = 'financial-manager-session';
 
@@ -26,10 +27,10 @@ function announceSessionChange(message) {
 }
 
 export async function getCurrentUser(signal) {
-  const response = await fetch('/api/user', { headers: { Accept: 'application/json' }, cache: 'no-store', signal });
+  const response = await fetchRead('/api/user', { signal });
 
   if (response.status === 401) return null;
-  if (!response.ok) throw new Error('Could not check the session');
+  if (!response.ok) throw statusError(response);
 
   return response.json();
 }

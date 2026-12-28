@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiRequest, formFailure, isPageStatus } from '../api/client.js';
+import { apiRequest, errorMessage, formFailure, isPageStatus } from '../api/client.js';
 import { useGuardedAction } from '../api/hooks.js';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
@@ -42,8 +42,8 @@ export default function CategoryForm({ category, sessionContext, onSave, onAcces
         } else {
           setFeedback(formFailure(result));
         }
-      } catch {
-        setFeedback({ message: category ? 'We could not rename the category. Try again.' : 'We could not create the category. Try again.' });
+      } catch (error) {
+        setFeedback({ message: errorMessage(error, category ? 'We could not rename the category. Try again.' : 'We could not create the category. Try again.') });
       }
     });
   }

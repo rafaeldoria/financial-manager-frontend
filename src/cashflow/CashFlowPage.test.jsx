@@ -317,8 +317,8 @@ describe('credit card purchases', () => {
 
     it.each([
       ['429', { status: 429, body: {}, headers: { 'Retry-After': '30' } }, /30 seconds/],
-      ['500', { status: 500, body: {} }, /could not mark these expenses as paid/],
-      ['a network failure', new TypeError('Failed to fetch'), /could not mark these expenses as paid/],
+      ['500', { status: 500, body: {} }, /We could not confirm that your change was saved/],
+      ['a network failure', new TypeError('Failed to fetch'), /We could not confirm that your change was saved/],
     ])('keeps the dialog open with an error on %s and never reports a payment', async (_, reply, message) => {
       const { api, location } = await pay(reply);
       const dialog = screen.getByRole('dialog', { name: 'Mark all as paid' });

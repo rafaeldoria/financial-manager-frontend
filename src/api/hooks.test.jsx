@@ -206,7 +206,7 @@ describe('useWrite', () => {
     const { result } = setup();
 
     await act(async () => { await result.current.submit(request); });
-    expect(result.current.feedback.message).toBe('We could not save. Try again.');
+    expect(result.current.feedback.message).toBe('We could not confirm that your change was saved. Check your history before trying again.');
     await act(async () => { await result.current.submit(request); });
 
     const [first, second] = api.sent('POST /api/transfers');

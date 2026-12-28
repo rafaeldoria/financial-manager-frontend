@@ -1,5 +1,14 @@
 import { vi } from 'vitest';
 
+/** Like the browser's `fetch`, an aborted request rejects instead of waiting for the server. */
+function abortable(reply, signal) {
+  if (!signal) return reply;
+
+  return Promise.race([reply, new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+  })]);
+}
+
 /**
  * A stand-in for the Laravel API behind `fetch`. `routes` maps `"METHOD /path"` (query string ignored) to a
  * reply or to a function returning one. A reply is `{ status, body, headers }`; a list of replies is served in order.
@@ -19,22 +28,20 @@ export function fakeApi(routes = {}) {
     const headers = new Headers(init.headers);
     calls.push({ key, method, path: url.pathname, search: url.search, body, headers });
 
-    if (key === 'GET /sanctum/csrf-cookie') {
-      document.cookie = 'XSRF-TOKEN=csrf%3Dtoken';
-      return new Response(null, { status: 204 });
-    }
-
-    let reply = routes[key];
+    // The CSRF cookie is answered with success unless a test says otherwise.
+    const csrf = key === 'GET /sanctum/csrf-cookie';
+    let reply = routes[key] ?? (csrf ? { status: 204 } : undefined);
     if (Array.isArray(reply)) {
       const used = queues.get(key) ?? 0;
       queues.set(key, used + 1);
       reply = reply[Math.min(used, reply.length - 1)];
     }
-    if (typeof reply === 'function') reply = await reply({ body, headers, url });
+    if (typeof reply === 'function') reply = await abortable(reply({ body, headers, url }), init.signal);
     if (!reply) throw new Error(`No fake reply for ${key}`);
     if (reply instanceof Error) throw reply;
 
     const { status = 200, body: payload, headers: extra = {} } = reply;
+    if (csrf && status === 204) document.cookie = 'XSRF-TOKEN=csrf%3Dtoken';
     return new Response(status === 204 ? null : JSON.stringify(payload ?? {}), {
       status,
       headers: { 'Content-Type': 'application/json', ...extra },

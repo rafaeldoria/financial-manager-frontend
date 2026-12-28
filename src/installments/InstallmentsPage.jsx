@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { apiRequest, isPageStatus, loadAll, rateLimitMessage } from '../api/client.js';
+import { apiRequest, errorMessage, isPageStatus, loadAll, rateLimitMessage } from '../api/client.js';
 import { useFocusInvalidField, useGuardedAction, useProtectedPage, useWrite } from '../api/hooks.js';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
@@ -51,12 +51,12 @@ function PlanDetail({ plan, accounts, categories, context, onAccessChange }) {
   const [current, setCurrent] = useState(plan);
   const [itemPage, setItemPage] = useState({ page: 1, hasMore: false });
 
-  function call(endpoint, method, body) {
+  function call(endpoint, method, body, { saves } = {}) {
     return run(async () => {
       setFeedback('');
       setSuccess('');
       try {
-        const result = await apiRequest(endpoint, { method, body, sessionContext: context });
+        const result = await apiRequest(endpoint, { method, body, sessionContext: context, saves });
         if (result.ok) return result;
 
         if (isPageStatus(result.status)) {
@@ -68,8 +68,8 @@ function PlanDetail({ plan, accounts, categories, context, onAccessChange }) {
           if (result.errors?.token) setProposal(null);
           setFeedback(result.errors?.token?.[0] ?? result.errors?.action?.[0] ?? Object.values(result.errors ?? {})[0]?.[0] ?? 'Check your changes and try again.');
         }
-      } catch {
-        setFeedback('We could not complete this request. Try again.');
+      } catch (error) {
+        setFeedback(errorMessage(error, 'We could not complete this request. Try again.'));
       }
       return null;
     });
@@ -84,7 +84,7 @@ function PlanDetail({ plan, accounts, categories, context, onAccessChange }) {
   }
 
   async function preview(fields) {
-    const result = await call(`${api}/${plan.id}/preview`, 'POST', fields);
+    const result = await call(`${api}/${plan.id}/preview`, 'POST', fields, { saves: false });
     if (result) setProposal({ data: result.data, fields });
   }
 

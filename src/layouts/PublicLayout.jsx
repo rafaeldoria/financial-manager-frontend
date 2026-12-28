@@ -1,3 +1,4 @@
+import ConnectionStatus from '../components/ConnectionStatus.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import Brand from './Brand.jsx';
 import SkipLink from './SkipLink.jsx';
@@ -20,6 +21,7 @@ export default function PublicLayout({ title, description, footer, headerContent
           <h1 className="text-page font-semibold tracking-tight">{title}</h1>
           {description && <p className="mt-2 text-sm text-muted">{description}</p>}
           <div className="mt-6">{children}</div>
+          <ConnectionStatus />
         </div>
         {footer}
       </main>

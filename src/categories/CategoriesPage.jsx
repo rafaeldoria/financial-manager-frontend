@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { apiRequest, isAccessStatus, loadOne, rateLimitMessage } from '../api/client.js';
+import { apiRequest, errorMessage, isAccessStatus, loadOne, rateLimitMessage } from '../api/client.js';
 import { useGuardedAction, useProtectedPage } from '../api/hooks.js';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
@@ -84,8 +84,8 @@ function CategoryList({ categories, sessionContext, onDelete, onAccessChange }) 
         } else {
           setError(failureMessage(result));
         }
-      } catch {
-        setError('We could not delete the category. Try again.');
+      } catch (error) {
+        setError(errorMessage(error, 'We could not delete the category. Try again.'));
       }
     });
   }
