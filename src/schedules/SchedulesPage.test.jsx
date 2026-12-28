@@ -46,7 +46,7 @@ describe('creating a recurring series', () => {
     await fillNewSeries(user);
 
     await user.click(screen.getByRole('button', { name: 'Create series' }));
-    await screen.findByText(/We could not change the series/);
+    await screen.findByText(/We could not confirm that your change was saved/);
     await user.click(screen.getByRole('button', { name: 'Create series' }));
 
     await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/recurrences/8'));

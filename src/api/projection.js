@@ -6,7 +6,7 @@ const maxBatches = 20;
 /** Creates the recurring occurrences due through `month`, repeating until the server reports it is complete. */
 export async function prepareProjection(month, sessionContext, signal) {
   for (let batch = 0; batch < maxBatches; batch += 1) {
-    const result = await apiRequest('/api/cash-flow/prepare', { method: 'POST', body: { month }, sessionContext, signal });
+    const result = await apiRequest('/api/cash-flow/prepare', { method: 'POST', body: { month }, sessionContext, signal, saves: false });
     if (!result.ok) return failedView(result);
     if (result.data.complete) return { status: 'ready' };
   }

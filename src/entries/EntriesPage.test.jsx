@@ -218,7 +218,21 @@ describe('recording an entry', () => {
     await fill(user, '10');
 
     await user.click(screen.getByRole('button', { name: 'Record income' }));
-    expect(await screen.findByText(/We could not save the income\. Try again\./)).toBeTruthy();
+    expect(await screen.findByText(/We could not confirm that your change was saved/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Record income' }));
+
+    await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/income/9'));
+    const [first, second] = api.sent('POST /api/income');
+    expect(second.body.submission_id).toBe(first.body.submission_id);
+  });
+
+  it('sends the write once on 502 and reuses the submission id when the user retries', async () => {
+    const { api, location, user } = await openNew(income, { 'POST /api/income': [{ status: 502 }, created({ id: 9 })] });
+    await fill(user, '10');
+
+    await user.click(screen.getByRole('button', { name: 'Record income' }));
+    expect(await screen.findByText(/Check your history before trying again/)).toBeTruthy();
+    expect(api.sent('POST /api/income')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Record income' }));
 
     await waitFor(() => expect(location.assign).toHaveBeenCalledWith('/income/9'));
@@ -311,7 +325,7 @@ describe('the entries list and the page states', () => {
     stubLocation('http://localhost/income');
     render(<EntriesPage options={income} mode="list" />);
 
-    expect(await screen.findByText('We could not load income.')).toBeTruthy();
+    expect(await screen.findByText('The server is unavailable right now. Try again in a few moments.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('No income has been recorded yet.')).toBeTruthy();

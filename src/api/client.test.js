@@ -93,7 +93,7 @@ describe('writes and CSRF protection', () => {
 
   it('never repeats a write after a network failure', async () => {
     const api = fakeApi({ 'POST /api/transfers': new TypeError('Failed to fetch') });
-    await expect(apiRequest('/api/transfers', { method: 'POST', body: {} })).rejects.toThrow('Failed to fetch');
+    await expect(apiRequest('/api/transfers', { method: 'POST', body: {} })).rejects.toMatchObject({ kind: 'offline', unconfirmed: true });
     expect(api.sent('POST /api/transfers')).toHaveLength(1);
   });
 });

@@ -4,27 +4,20 @@ import FormFeedback from '../components/FormFeedback.jsx';
 import { link } from '../components/styles.js';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import { resendVerification } from './emailFlows.js';
+import SessionCheckFailure from './SessionCheckFailure.jsx';
 import SignOutButton from './SignOutButton.jsx';
-import { getCurrentUser, watchSessionChanges } from './session.js';
+import { watchSessionChanges } from './session.js';
+import { useSessionCheck } from './useSessionCheck.js';
 
 /** The notice for unverified users and the landing page of the emailed link (`?status=verified|invalid`). */
 export default function VerifyEmailPage() {
   const status = new URLSearchParams(window.location.search).get('status');
-  const [user, setUser] = useState(undefined);
-  const [sessionError, setSessionError] = useState(false);
+  const { user, failure: sessionFailure } = useSessionCheck();
   const [pending, setPending] = useState(false);
   const [resent, setResent] = useState(false);
   const [failure, setFailure] = useState('');
 
   useEffect(() => watchSessionChanges(() => window.location.reload()), []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getCurrentUser(controller.signal).then(setUser).catch(() => {
-      if (!controller.signal.aborted) setSessionError(true);
-    });
-    return () => controller.abort();
-  }, []);
 
   async function resend() {
     if (pending) return;
@@ -48,13 +41,8 @@ export default function VerifyEmailPage() {
 
   return (
     <PublicLayout title="Verify your email" headerContent={user ? <SignOutButton /> : undefined}>
-      {user === undefined && !sessionError && <p role="status" className="text-muted">Checking your session…</p>}
-      {sessionError && (
-        <>
-          <FormFeedback error="We could not check your session." />
-          <div className="mt-4"><Button onClick={() => window.location.reload()}>Try again</Button></div>
-        </>
-      )}
+      {user === undefined && !sessionFailure && <p role="status" className="text-muted">Checking your session…</p>}
+      {sessionFailure && <SessionCheckFailure failure={sessionFailure} />}
       {status === 'invalid' && <FormFeedback error="This verification link is invalid or has expired." />}
       {verified && (
         <>

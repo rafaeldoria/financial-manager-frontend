@@ -59,7 +59,7 @@ describe('creating an installment purchase', () => {
     const { api, user } = await openNew({ 'POST /api/installments': [new TypeError('Failed to fetch'), created(plan)] });
 
     await user.click(screen.getByRole('button', { name: 'Create purchase' }));
-    await screen.findByText(/We could not create the purchase/);
+    await screen.findByText(/We could not confirm that your change was saved/);
     await user.click(screen.getByRole('button', { name: 'Create purchase' }));
 
     await waitFor(() => expect(api.sent('POST /api/installments')).toHaveLength(2));

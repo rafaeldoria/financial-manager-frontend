@@ -1,31 +1,20 @@
-import { useEffect, useState } from 'react';
-import Button from '../components/Button.jsx';
-import FormFeedback from '../components/FormFeedback.jsx';
+import { useEffect } from 'react';
 import PublicLayout from '../layouts/PublicLayout.jsx';
-import { getCurrentUser } from './session.js';
+import SessionCheckFailure from './SessionCheckFailure.jsx';
+import { useSessionCheck } from './useSessionCheck.js';
 
 /** The entry point: sends a signed-in user to the dashboard and everyone else to sign in. */
 export default function HomePage() {
-  const [failed, setFailed] = useState(false);
+  const { user, failure } = useSessionCheck();
 
   useEffect(() => {
-    const controller = new AbortController();
-    getCurrentUser(controller.signal).then((user) => {
-      window.location.replace(user ? (user.email_verified ? '/dashboard' : '/verify-email') : '/login');
-    }).catch(() => {
-      if (!controller.signal.aborted) setFailed(true);
-    });
-    return () => controller.abort();
-  }, []);
+    if (user === undefined) return;
+    window.location.replace(user ? (user.email_verified ? '/dashboard' : '/verify-email') : '/login');
+  }, [user]);
 
   return (
     <PublicLayout title="Financial Manager">
-      {failed ? (
-        <>
-          <FormFeedback error="We could not check your session." />
-          <div className="mt-4"><Button onClick={() => window.location.reload()}>Try again</Button></div>
-        </>
-      ) : <p role="status" className="text-muted">Opening your workspace…</p>}
+      {failure ? <SessionCheckFailure failure={failure} /> : <p role="status" className="text-muted">Opening your workspace…</p>}
     </PublicLayout>
   );
 }

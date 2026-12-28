@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Button from '../components/Button.jsx';
+import ConnectionStatus from '../components/ConnectionStatus.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import SignOutButton from '../identity/SignOutButton.jsx';
 import Brand from './Brand.jsx';
@@ -93,6 +94,7 @@ export default function AuthenticatedLayout({ navigation, title, action, headerC
             {action}
           </div>
           {children}
+          <ConnectionStatus />
         </main>
       </div>
       <dialog

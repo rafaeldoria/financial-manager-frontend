@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { apiRequest, formFailure, isPageStatus, loadAll } from '../api/client.js';
+import { apiRequest, errorMessage, formFailure, isPageStatus, loadAll } from '../api/client.js';
 import { useFocusInvalidField, useGuardedAction, useProtectedPage, useWrite } from '../api/hooks.js';
 import Button from '../components/Button.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
@@ -63,15 +63,15 @@ function Occurrences({ record, context, onAccessChange, accounts, categories }) 
     void run(async () => {
       setError('');
       try {
-        const response = await apiRequest(`${api}/${record.id}/occurrences`, { method: 'POST', body: { through, page }, sessionContext: context });
+        const response = await apiRequest(`${api}/${record.id}/occurrences`, { method: 'POST', body: { through, page }, sessionContext: context, saves: false });
         if (response.ok) setResult(response.data);
         else if (isPageStatus(response.status)) onAccessChange(response);
         else {
           const failure = formFailure(response, 'Could not load occurrences.');
           setError(failure.errors?.through?.[0] ?? failure.errors?.account_id?.[0] ?? failure.message);
         }
-      } catch {
-        setError('Could not load occurrences. Try again.');
+      } catch (error) {
+        setError(errorMessage(error, 'Could not load occurrences. Try again.'));
       }
     });
   }
@@ -138,7 +138,7 @@ function ScheduleRecord({ mode, record, accounts, categories, context, onAccessC
   function request(phase, body) {
     const endpoint = phase === 'create' ? api : `${api}/${record.id}${phase === 'preview' ? '/preview' : ''}`;
     if (phase !== 'confirm') setProposal(null);
-    void submit({ phase, path: endpoint, method: phase === 'confirm' ? 'PATCH' : 'POST', body, idempotent: phase === 'create' });
+    void submit({ phase, path: endpoint, method: phase === 'confirm' ? 'PATCH' : 'POST', body, idempotent: phase === 'create', saves: phase !== 'preview' });
   }
 
   return (

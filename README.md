@@ -7,7 +7,8 @@ The React SPA provides the browser interface. It calls the Laravel API on its ow
 The frontend uses React 19, JavaScript with JSX, Vite, Tailwind CSS, npm, Oxlint, and Vitest with React Testing Library. The locked toolchain requires Node.js `^20.19.0 || >=22.12.0`.
 
 - `src/main.jsx` mounts the page chosen by `src/routes.js`, one lazily loaded chunk per page.
-- `src/api/` holds the API client (`client.js`: CSRF, status handling, `Retry-After`), the page and write hooks (`hooks.js`), and the projection preparation (`projection.js`). Pages never call `fetch` directly.
+- `src/api/` holds the API client (`client.js`: CSRF, status handling, `Retry-After`, failure messages), the repeatable reads (`read.js`), the page and write hooks (`hooks.js`), and the projection preparation (`projection.js`). Pages never call `fetch` directly.
+- Reads (`GET` and the CSRF cookie) are tried three times on a network failure, a 15-second timeout, 502, 503, or 504, waiting 1 and then 3 seconds. Writes are never retried; a write sent without a usable answer is reported as unconfirmed.
 - `src/finance/` holds money, date, and time zone formatting.
 - `src/index.css` defines the shared Tailwind theme. `src/layouts/` and `src/components/` hold reusable layouts and form controls.
 - `src/` holds application styles and imported assets. `public/` holds static assets.

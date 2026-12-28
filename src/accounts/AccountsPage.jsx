@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { apiRequest, isAccessStatus, loadOne, rateLimitMessage } from '../api/client.js';
+import { apiRequest, errorMessage, isAccessStatus, loadOne, rateLimitMessage } from '../api/client.js';
 import { useGuardedAction, useProtectedPage } from '../api/hooks.js';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
@@ -54,8 +54,8 @@ function AccountList({ accounts, sessionContext, onDelete, onUpdate, onAccessCha
         } else {
           setError(failureMessage(result, action));
         }
-      } catch {
-        setError(`We could not ${action} the account. Try again.`);
+      } catch (error) {
+        setError(errorMessage(error, `We could not ${action} the account. Try again.`));
       }
     });
   }

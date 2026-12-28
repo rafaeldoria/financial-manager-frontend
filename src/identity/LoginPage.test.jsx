@@ -136,7 +136,7 @@ describe('the start page', () => {
     const location = stubLocation('http://localhost/');
     render(<HomePage />);
 
-    expect(await screen.findByText('We could not check your session.')).toBeTruthy();
+    expect(await screen.findByText('The server is unavailable right now. Try again in a few moments.')).toBeTruthy();
     expect(location.replace).not.toHaveBeenCalled();
   });
 });

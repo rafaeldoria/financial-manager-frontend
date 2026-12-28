@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiRequest, formFailure, isPageStatus } from '../api/client.js';
+import { apiRequest, errorMessage, formFailure, isPageStatus } from '../api/client.js';
 import { useGuardedAction } from '../api/hooks.js';
 import Button from '../components/Button.jsx';
 import FormFeedback from '../components/FormFeedback.jsx';
@@ -73,8 +73,8 @@ export default function AccountForm({ account, sessionContext, onSave, onAccessC
         } else {
           setFeedback(formFailure(result));
         }
-      } catch {
-        setFeedback({ message: account ? 'We could not save your changes. Try again.' : 'We could not create the account. Try again.' });
+      } catch (error) {
+        setFeedback({ message: errorMessage(error, account ? 'We could not save your changes. Try again.' : 'We could not create the account. Try again.') });
       }
     });
   }
