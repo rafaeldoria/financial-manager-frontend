@@ -22,7 +22,7 @@ The SPA reads no environment variable at runtime. It always calls `/api` and `/s
 | --- | --- |
 | `API_PROXY_TARGET` | Set in the Vite process environment to override the development proxy target. Defaults to `http://127.0.0.1:8000`. The project Compose configuration supplies `http://backend:8000`. |
 
-In production the web server must serve the SPA and proxy `/api` and `/sanctum` to Laravel on one origin, and answer every SPA route with `index.html`.
+In production the web server must serve the SPA and proxy `/api` and `/sanctum` to Laravel on one origin, and answer every SPA route with `index.html`. On Vercel, [`vercel.json`](vercel.json) does this. The `/api` route adds the `ORIGIN_SECRET` environment variable as the `x-origin-secret` request header, so the backend can accept the visitor address Vercel reports. Redeploy after changing the variable.
 
 ## Commands
 
