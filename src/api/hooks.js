@@ -89,11 +89,11 @@ export function useSubmissionId() {
 
 /**
  * A financial write that may need the user's confirmation of negative balances.
- * `submit({ path, method, body, idempotent })` sends it. `onSuccess` returns `false` when the page stays (the form unlocks). A `negative_balance` refusal opens `confirmation`; `confirm()` resends
+ * `submit({ path, method, body, idempotent })` sends it. `onSuccess` returns `false` when the page stays (the form unlocks). `onRefused` hears of the other refusals that stay on the page, and `reset` forgets their messages but keeps the key. A `negative_balance` refusal opens `confirmation`; `confirm()` resends
  * the same request with `confirmed_balances`, and the server checks the balances again. Nothing is resent
  * automatically. A request marked `idempotent` is a creation: it carries one `submission_id` across every resend.
  */
-export function useWrite({ sessionContext, onAccessChange, onSuccess, failureText }) {
+export function useWrite({ sessionContext, onAccessChange, onSuccess, onRefused, failureText }) {
   const [pending, run] = useGuardedAction();
   const submission = useSubmissionId();
   const [feedback, setFeedback] = useState({});
@@ -127,6 +127,7 @@ export function useWrite({ sessionContext, onAccessChange, onSuccess, failureTex
               submission.reset();
             }
             setFeedback(failure);
+            onRefused?.(result);
           }
         }
       } catch (error) {
@@ -143,6 +144,7 @@ export function useWrite({ sessionContext, onAccessChange, onSuccess, failureTex
     submit: (request) => send(request),
     confirm: () => send(confirmation.request, confirmation.balances),
     cancel: () => setConfirmation(null),
+    reset: () => { setFeedback({}); setConfirmation(null); },
   };
 }
 

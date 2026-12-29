@@ -3,8 +3,11 @@ import Button from './Button.jsx';
 import FormFeedback from './FormFeedback.jsx';
 import { dialogPanel } from './styles.js';
 
-/** A modal confirmation. The parent owns `open`; Escape and Cancel call `onCancel`, which should clear it. */
-export default function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel = 'Cancel', pendingLabel, variant = 'primary', pending, error, onConfirm, onCancel }) {
+/**
+ * A modal confirmation. The parent owns `open`; Escape and Cancel call `onCancel`, which should clear it.
+ * Cancel takes the focus on opening, unless `initialFocus` names another element.
+ */
+export default function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel = 'Cancel', pendingLabel, variant = 'primary', pending, error, confirmDisabled, initialFocus, onConfirm, onCancel }) {
   const dialog = useRef(null);
   const cancel = useRef(null);
   const id = useId();
@@ -12,11 +15,11 @@ export default function ConfirmDialog({ open, title, children, confirmLabel, can
   useEffect(() => {
     if (open && !dialog.current.open) {
       dialog.current.showModal();
-      cancel.current.focus();
+      (initialFocus?.current ?? cancel.current).focus();
     } else if (!open && dialog.current.open) {
       dialog.current.close();
     }
-  }, [open]);
+  }, [open, initialFocus]);
 
   return (
     <dialog
@@ -35,7 +38,7 @@ export default function ConfirmDialog({ open, title, children, confirmLabel, can
         <FormFeedback error={open ? error : undefined} pending={open && pending ? pendingLabel : undefined} />
         <div className="mt-5 flex flex-wrap justify-end gap-3">
           <Button ref={cancel} variant="secondary" disabled={pending} onClick={onCancel}>{cancelLabel}</Button>
-          <Button type="submit" variant={variant} disabled={pending}>{confirmLabel}</Button>
+          <Button type="submit" variant={variant} disabled={pending || confirmDisabled}>{confirmLabel}</Button>
         </div>
       </form>
     </dialog>
