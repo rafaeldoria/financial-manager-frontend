@@ -14,6 +14,7 @@ import EntryForm from './EntryForm.jsx';
 import ExpenseFilters from './ExpenseFilters.jsx';
 import { expenseQuery, readExpenseFilters, readPage, unfilteredQuery } from './expenseQuery.js';
 import { paymentMethodLabel } from './paymentMethods.js';
+import RepeatExpenseDialog from './RepeatExpenseDialog.jsx';
 
 const dueLabels = { overdue: 'Overdue', today: 'Due today', future: 'Future' };
 
@@ -61,6 +62,7 @@ function History({ options, data, accounts, categories, pageQuery, filtered, cle
 
 function EntryDetails({ options, entry, accounts, categories, sessionContext, onAccessChange }) {
   const [asking, setAsking] = useState(false);
+  const [repeating, setRepeating] = useState(false);
   const { pending, feedback, confirmation, submit, confirm, cancel } = useWrite({
     sessionContext,
     onAccessChange,
@@ -68,6 +70,7 @@ function EntryDetails({ options, entry, accounts, categories, sessionContext, on
     failureText: `We could not delete the ${options.name}. Try again.`,
   });
   const account = accounts[entry.account_id];
+  const repeatable = options.type === 'expense' && entry.payment_method === 'credit_card' && account?.status !== 'archived';
   const request = { path: `/api${options.path}/${entry.id}`, method: 'DELETE', body: { confirmed: true } };
   const error = feedback.errors ? Object.values(feedback.errors)[0]?.[0] ?? feedback.message : feedback.message;
   const dismiss = () => { cancel(); setAsking(false); };
@@ -90,9 +93,11 @@ function EntryDetails({ options, entry, accounts, categories, sessionContext, on
       ) : (
         <div className="mt-4 flex flex-wrap items-center gap-4">
           <a className={link} href={`${options.path}/${entry.id}/edit`}>{entry.status === 'pending' ? `Edit or record ${options.dateKind}` : `Edit ${options.name}`}</a>
+          {repeatable && <button type="button" className={link} onClick={() => setRepeating(true)}>Repeat expense</button>}
           <button type="button" className="min-h-11 font-semibold text-danger underline" onClick={() => setAsking(true)}>Delete {options.name}</button>
         </div>
       )}
+      {repeatable && <RepeatExpenseDialog open={repeating} entry={entry} sessionContext={sessionContext} onAccessChange={onAccessChange} onClose={() => setRepeating(false)} />}
       <ConfirmDialog open={asking && !confirmation} title={`Delete ${options.name}?`} variant="danger" confirmLabel={`Delete ${options.name}`}
         pending={pending} pendingLabel={`Deleting ${options.name}…`} error={error} onCancel={dismiss} onConfirm={() => submit(request)}>
         {entry.description} will be permanently deleted.
