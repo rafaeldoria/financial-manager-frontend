@@ -118,6 +118,15 @@ describe('an existing transfer', () => {
     expect(screen.queryByRole('button', { name: 'Delete transfer' })).toBeNull();
   });
 
+  it('asks to reactivate instead of showing the edit form of a transfer with an archived account', async () => {
+    fakeApi({ 'GET /api/accounts': ok(accounts), 'GET /api/transfers/6': ok({ ...transfer, destination_account_id: 3 }) });
+    stubLocation('http://localhost/transfers/6/edit');
+    render(<TransfersPage transferId="6" mode="edit" />);
+
+    expect(await screen.findByText('Reactivate the archived accounts to edit this transfer.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+  });
+
   it('shows an error instead of guessing when a transfer points to an unknown account', async () => {
     fakeApi({ 'GET /api/accounts': ok(accounts), 'GET /api/transfers/6': ok({ ...transfer, destination_account_id: 99 }) });
     stubLocation('http://localhost/transfers/6');
