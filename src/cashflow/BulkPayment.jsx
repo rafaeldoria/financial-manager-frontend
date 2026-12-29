@@ -39,6 +39,8 @@ export default function BulkPayment({ bulk, account, month, filters, sessionCont
         month,
         ...(filters.category_id ? { category_id: Number(filters.category_id) } : {}),
         ...(filters.search ? { search: filters.search } : {}),
+        ...(filters.purchase_from ? { purchase_from: filters.purchase_from } : {}),
+        ...(filters.purchase_to ? { purchase_to: filters.purchase_to } : {}),
         expected_date: group.expected_date,
         actual_date: actualDate,
         expense_ids: group.expense_ids,

@@ -1,7 +1,7 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
-import { fakeApi, negativeBalance, ok } from '../test/fakeApi.js';
+import { describe, expect, it, vi } from 'vitest';
+import { fakeApi, invalid, negativeBalance, ok } from '../test/fakeApi.js';
 import { baseReads } from '../test/fixtures.js';
 import { stubLocation } from '../test/location.js';
 import CashFlowPage from './CashFlowPage.jsx';
@@ -327,5 +327,156 @@ describe('credit card purchases', () => {
       expect(location.assign).not.toHaveBeenCalled();
       expect(api.sent('POST /api/cash-flow/bulk-payment')).toHaveLength(1);
     });
+  });
+});
+
+// CASHFLOW-006: purchase date filter, page size, and edit links.
+describe('purchase date filter, page size, and edit links', () => {
+  const rows = [
+    { kind: 'expense', id: 21, description: 'TV', category_name: 'Home', account: { name: 'Checking' }, amount: '50.00', status: 'pending', due: 'future', date: '2026-12-20', expected_date: '2026-12-20', is_credit_card: true, purchase_date: '2026-11-15' },
+    { kind: 'income', id: 22, description: 'Bonus', category_name: 'Salary', account: { name: 'Checking' }, amount: '30.00', status: 'received', date: '2026-12-02', expected_date: '2026-12-02', actual_date: '2026-12-02', purchase_date: null },
+    { kind: 'transfer', id: 23, amount: '5.00', status: 'completed', direction: null, date: '2026-12-03', source_account: { name: 'Checking' }, destination_account: { name: 'Savings' } },
+  ];
+  const listed = (extra) => ok({ ...movements, items: rows, ...extra });
+  const range = 'purchase_from=2026-11-01&purchase_to=2026-11-30';
+  const sentQuery = (api, key) => Object.fromEntries(new URLSearchParams(api.sent(key)[0].search));
+  const hrefOf = (name) => screen.getByRole('link', { name }).getAttribute('href');
+  const submitted = () => Object.fromEntries(new FormData(screen.getByRole('form', { name: 'Filters' })));
+  const loaded = () => screen.findByRole('heading', { name: 'Movements' });
+
+  it('asks for 25 movements without a purchase range', async () => {
+    const api = fakeApi(routes());
+    open();
+    await loaded();
+
+    expect(sentQuery(api, 'GET /api/cash-flow/movements')).toEqual({ month: '2026-12', per_page: '25', page: '1' });
+    expect(screen.getByLabelText('Items per page').value).toBe('25');
+    expect(screen.queryByText(/hidden while a purchase date filter/)).toBeNull();
+  });
+
+  it('sends the range and page size to the list, never to the summary', async () => {
+    const api = fakeApi(routes());
+    open(`http://localhost/cash-flow?month=2026-12&account_id=1&${range}&per_page=50&page=2`);
+    await loaded();
+
+    expect(sentQuery(api, 'GET /api/cash-flow/movements')).toEqual({ month: '2026-12', account_id: '1', purchase_from: '2026-11-01', purchase_to: '2026-11-30', per_page: '50', page: '2' });
+    expect(sentQuery(api, 'GET /api/cash-flow/summary')).toEqual({ month: '2026-12', account_id: '1' });
+    // Submitting the form again carries the filters and no page, so a change starts on the first page.
+    expect(submitted()).toMatchObject({ month: '2026-12', purchase_from: '2026-11-01', purchase_to: '2026-11-30', per_page: '50' });
+    expect(submitted()).not.toHaveProperty('page');
+    expect(screen.getByText('Income and transfers are hidden while a purchase date filter is active.')).toBeTruthy();
+  });
+
+  it('ignores unreadable dates and page sizes', async () => {
+    const api = fakeApi(routes());
+    open('http://localhost/cash-flow?month=2026-12&purchase_from=15/11/2026&purchase_to=&per_page=20');
+    await loaded();
+
+    expect(sentQuery(api, 'GET /api/cash-flow/movements')).toEqual({ month: '2026-12', per_page: '25', page: '1' });
+  });
+
+  it('keeps the filters and the page size in month navigation and pagination', async () => {
+    fakeApi(routes({ 'GET /api/cash-flow/movements': listed({ page: 2, has_more: true }) }));
+    open(`http://localhost/cash-flow?month=2026-12&${range}&per_page=10&page=2`);
+    await loaded();
+
+    const kept = `${range}&per_page=10`;
+    expect(hrefOf('Previous month')).toBe(`?month=2026-11&${kept}`);
+    expect(hrefOf('Next month')).toBe(`?month=2027-01&${kept}`);
+    expect(hrefOf('Current month')).toBe(`/cash-flow?${kept}`);
+    expect(hrefOf('Previous page')).toBe(`?month=2026-12&${kept}&page=1`);
+    expect(hrefOf('Next page')).toBe(`?month=2026-12&${kept}&page=3`);
+    expect(hrefOf('Clear filters')).toBe('/cash-flow?month=2026-12&per_page=10');
+  });
+
+  it('keeps the plain addresses with no filter and the default size', async () => {
+    fakeApi(routes());
+    open();
+    await loaded();
+
+    expect(hrefOf('Current month')).toBe('/cash-flow');
+    expect(screen.getAllByRole('link', { name: 'Clear filters' }).map((item) => item.getAttribute('href')))
+      .toEqual(['/cash-flow?month=2026-12', '/cash-flow?month=2026-12']);
+  });
+
+  it('shows the purchase date and links every row to the edit page of its record', async () => {
+    fakeApi(routes({ 'GET /api/cash-flow/movements': listed() }));
+    open();
+    await loaded();
+
+    expect(hrefOf('TV')).toBe('/expenses/21/edit');
+    expect(hrefOf('Bonus')).toBe('/income/22/edit');
+    expect(hrefOf('Transfer: Checking to Savings')).toBe('/transfers/23/edit');
+    const [expense, income] = screen.getAllByRole('listitem').filter((item) => within(item).queryByRole('link', { name: /^(TV|Bonus)$/ }));
+    expect(expense.textContent).toContain('Purchased 15/11/2026');
+    expect(income.textContent).not.toContain('Purchased');
+
+    const user = userEvent.setup();
+    const row = screen.getByRole('link', { name: 'TV' });
+    for (let step = 0; step < 40 && document.activeElement !== row; step += 1) await user.tab();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('keeps the form and the balances, and hides the list, when the range is refused', async () => {
+    const api = fakeApi(routes({ 'GET /api/cash-flow/movements': invalid({ purchase_to: ['The end must not be before the start.'] }) }));
+    open('http://localhost/cash-flow?month=2026-12&account_id=1&credit_card=1&purchase_from=2026-11-30&purchase_to=2026-11-01');
+
+    expect(await screen.findByText('The end must not be before the start.')).toBeTruthy();
+    expect(screen.getByLabelText('Purchase date to').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Purchase date to').value).toBe('2026-11-01');
+    expect(screen.getByLabelText('Purchase date from').value).toBe('2026-11-30');
+    expect(screen.getByText('Starting balance')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Movements' })).toBeNull();
+    expect(api.sent('GET /api/cash-flow/bulk-payment')).toHaveLength(0);
+  });
+
+  it.each([
+    ['signed out', { status: 401 }, /Sign in to see cash flow/],
+    ['unverified', { status: 403 }, /verified email/],
+    ['rate limited', { status: 429, headers: { 'Retry-After': '30' } }, /30 seconds/],
+    ['failing', { status: 500 }, /server is unavailable/],
+    ['from another session', ok(movements, 'session-2'), /Reload this page/],
+  ])('replaces the page when the list read is %s', async (_, reply, message) => {
+    fakeApi(routes({ 'GET /api/cash-flow/movements': reply }));
+    open();
+
+    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Starting balance')).toBeNull();
+  });
+
+  it('replaces the page when the list read cannot reach the server after its retries', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const api = fakeApi(routes({ 'GET /api/cash-flow/movements': new TypeError('Failed to fetch') }));
+    open();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    vi.useRealTimers();
+
+    expect(await screen.findByText(/could not reach the server/i)).toBeTruthy();
+    expect(screen.queryByText('Starting balance')).toBeNull();
+    expect(api.sent('GET /api/cash-flow/movements')).toHaveLength(3);
+  });
+
+  it.each([
+    ['a purchase range', `&${range}`, { purchase_from: '2026-11-01', purchase_to: '2026-11-30' }],
+    ['only a start', '&purchase_from=2026-11-01', { purchase_from: '2026-11-01' }],
+    ['the word "all" as a search', '&search=all', { search: 'all' }],
+    ['no filter beyond the card ones', '', {}],
+  ])('previews and pays the set that is listed, with %s', async (_, extra, expected) => {
+    const api = fakeApi(routes({
+      'GET /api/cash-flow/movements': listed(),
+      'GET /api/cash-flow/bulk-payment': ok({ today: '2026-12-08', groups: [{ expected_date: '2026-12-20', count: 1, total: '50.00', expense_ids: [21] }] }),
+      'POST /api/cash-flow/bulk-payment': ok({}),
+    }));
+    open(`http://localhost/cash-flow?month=2026-12&account_id=1&credit_card=1${extra}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Mark all as paid' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Mark all as paid' })).getByRole('button', { name: 'Mark as paid' }));
+    await waitFor(() => expect(api.sent('POST /api/cash-flow/bulk-payment')).toHaveLength(1));
+
+    const narrowing = ({ purchase_from, purchase_to, search }) => JSON.parse(JSON.stringify({ purchase_from, purchase_to, search }));
+    expect(narrowing(sentQuery(api, 'GET /api/cash-flow/movements'))).toEqual(expected);
+    expect(narrowing(sentQuery(api, 'GET /api/cash-flow/bulk-payment'))).toEqual(expected);
+    expect(narrowing(api.sent('POST /api/cash-flow/bulk-payment')[0].body)).toEqual(expected);
   });
 });
